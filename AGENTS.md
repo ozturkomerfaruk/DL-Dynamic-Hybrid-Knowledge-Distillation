@@ -7,3 +7,4 @@
 - Bir fazın yalnızca bir kısmı tamamlandıysa gerçekleşen alt adımı kaydet. Fazı tamamlandı olarak işaretlemeden önce ilgili uygulamayı ve doğrulama adımlarını kontrol et.
 - Proje çalışmalarını VS Code'da açık olan proje klasöründe yürüt. Dosyaları VS Code editöründe değiştir. Komutları, doğrulamaları ve Git işlemlerini VS Code'un entegre terminali veya Kaynak Denetimi görünümü üzerinden yürüt.
 - Her faz tamamlanıp doğrulandığında ilgili dosyaları ve `README.md` güncellemesini aynı commit'e dahil et. Commit'i ek onay beklemeden çalışma dalının uzak depodaki karşılığına pushla ve push sonucunu doğrula.
+- Uzun süren eğitimleri VS Code entegre terminalinde başlatıp çalışır durumda bırak. Kullanıcı eğitim tamamlandığını bildirdiğinde eğitim geçmişini ve en iyi checkpoint’i doğrula, sonuçları README.md’ye yaz ve tamamlanan fazı commit edip pushla.

@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 7 tamamlandı.** ResNet34 Teacher CIFAR-100 üzerinde 30 epoch eğitildi. En iyi checkpoint, 29. epoch’ta %75,92 doğrulama doğruluğuna ulaştı. Aynı skor, checkpoint yeniden yüklendiğinde doğrulandı.
+**Faz 8 tamamlandı.** CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -140,6 +140,31 @@ from src.utils import get_device
 
 teacher = load_frozen_teacher("checkpoints/teacher_best.pth", get_device())
 ```
+
+## Faz 8 · MobileNetV2 baseline eğitimi
+
+1. **Bilgi aktarımı olmadan bir referans kuruldu.** E1, rastgele başlatılan MobileNetV2’nin sınıf skorlarını yalnızca CIFAR-100’ün gerçek etiketleriyle Cross-Entropy üzerinden karşılaştırıyor. Bu koşu, sonraki Student deneylerinde ölçülen bilgi aktarımı etkisini değerlendirmek için baseline’ı oluşturuyor. [Baseline eğitim modülü](src/train_baseline.py)
+2. **Veri bölümü ve başlangıç ayarları sabit tutuldu.** Öğrenme oranı `0.001`, ağırlık azaltma katsayısı `0.0001`, batch boyutu `32`, seed `42` ve eğitim süresi `30` epoch olarak ayarlandı. AdamW ve CosineAnnealingLR, Teacher ile paylaşılan denetimli eğitim döngüsüne bağlandı. [E1 ayarları](configs/baseline.yaml), [Ortak eğitim döngüsü](src/trainer.py)
+3. **Ölçümler ve ağırlıklar kaydedildi.** Eğitim döngüsü epoch ölçümlerini `experiments/E1/history.csv` dosyasına yazdı. Doğrulama doğruluğu her yükseldiğinde önceki checkpoint, daha iyi sonuç veren ağırlıklarla değiştirildi.
+
+```bash
+source .venv/bin/activate
+python -m src.train_baseline --config configs/baseline.yaml
+```
+
+### E1 eğitim sonucu
+
+MobileNetV2 baseline, Apple MPS üzerinde 30 epoch eğitildi. Epoch sürelerinin toplamı yaklaşık 29 dakikaydı. E0 ile aynı 45.000 eğitim ve 5.000 doğrulama görüntüsü kullanıldı.
+
+| Epoch | Eğitim kaybı | Eğitim doğruluğu | Doğrulama kaybı | Doğrulama doğruluğu |
+| --- | ---: | ---: | ---: | ---: |
+| 1 · İlk ölçüm | 4,0937 | %6,66 | 3,7460 | %10,62 |
+| 29 · En iyi doğrulama | 1,3321 | %60,86 | 1,6683 | **%54,96** |
+| 30 · Son ölçüm | 1,3251 | %61,01 | 1,6667 | %54,84 |
+
+En yüksek top-1 doğruluğu 29. epoch verdiği için `checkpoints/student_baseline_seed42.pth` dosyasına o epoch’un ağırlıkları kaydedildi. Checkpoint yeni bir MobileNetV2 modeline yüklenip aynı doğrulama kümesinde MPS ile yeniden ölçüldü. **5.000 görüntünün 2.748’i doğru sınıflandırıldı.** Doğruluk **%54,96**, Cross-Entropy kaybı **1,668298** çıktı ve iki değer de eğitim geçmişiyle eşleşti.
+
+Bu doğruluk, bilgi aktarımı uygulanmadan ölçülen Student referansıdır. Checkpoint ve `experiments/E1/history.csv` yerelde saklanıyor. Altı otomatik test geçti.
 
 ## Kurulan akışı kendi ortamında kontrol et
 
