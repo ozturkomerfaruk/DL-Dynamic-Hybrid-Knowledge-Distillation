@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 8 tamamlandı.** CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 9 tamamlandı.** Response KD loss eklendi ve MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -165,6 +165,24 @@ MobileNetV2 baseline, Apple MPS üzerinde 30 epoch eğitildi. Epoch sürelerinin
 En yüksek top-1 doğruluğu 29. epoch verdiği için `checkpoints/student_baseline_seed42.pth` dosyasına o epoch’un ağırlıkları kaydedildi. Checkpoint yeni bir MobileNetV2 modeline yüklenip aynı doğrulama kümesinde MPS ile yeniden ölçüldü. **5.000 görüntünün 2.748’i doğru sınıflandırıldı.** Doğruluk **%54,96**, Cross-Entropy kaybı **1,668298** çıktı ve iki değer de eğitim geçmişiyle eşleşti.
 
 Bu doğruluk, bilgi aktarımı uygulanmadan ölçülen Student referansıdır. Checkpoint ve `experiments/E1/history.csv` yerelde saklanıyor. Altı otomatik test geçti.
+
+## Faz 9 · Response-Based Knowledge Distillation loss
+
+1. **Teacher’ın sınıf skorları yumuşak hedefe çevrildi.** Teacher ve Student aynı görüntüyü gördüğünde ikisinin de logitleri temperature değerine (`T`) bölünüyor. Teacher için softmax, Student için log-softmax hesaplanıyor. `T=4`, Teacher’ın en yüksek skorlu sınıfının yanında diğer sınıflara verdiği göreli puanları da görünür kılıyor.
+2. **KL farkı her görüntü için ayrı hesaplandı.** `KL(Teacher || Student)` sınıf ekseninde toplanıyor ve temperature’ın gradyan ölçeğine etkisini dengelemek için `T²` ile çarpılıyor. `response_loss()`, `(batch, sınıf)` şeklindeki iki girdiden `(batch,)` döndürüyor. Ayrı değerlerin korunması, batch ortalaması almayı ve örnek başına ağırlık vermeyi mümkün kılıyor. [Response loss](src/losses/response_loss.py)
+3. **Gerçek etiket ve Teacher hedefi birleştirildi.** Student için gerçek etiketlerden Cross-Entropy, Teacher tahminlerinden ise ortalama Response KD loss hesaplanıyor. Toplam loss `Cross-Entropy + lambda_kd × ortalama Response KD`. E2 ayarlarında `T=4` ve `lambda_kd=1`. Teacher logitleri gradyan grafiğinden ayrıldığı için loss’un gradyanı Student’a akıyor. [E2 ayarları](configs/response.yaml)
+
+### Doğrulama
+
+Otomatik testler KL yönünü ve `T²` ölçeğini iki bilinen dağılım üzerinden kontrol etti. Aynı dağılımlarda kaybın yaklaşık sıfır olduğu, farklı dağılımlarda Student’a gradyan aktığı ve Teacher’ın sabit hedef olarak kaldığı doğrulandı. Geçersiz temperature değerleri ve eşleşmeyen girdi boyutları da test edildi. **Toplam 14 test geçti.** [Response loss testleri](tests/test_response_loss.py)
+
+MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Student aynı 32 CIFAR-100 eğitim görüntüsüyle çalıştırıldı. Her iki modelin logit boyutu `(32, 100)`, Response KD loss boyutu `(32,)` oldu. Tek optimizer adımında Student’ın ağırlıkları güncellendi ve Teacher’ın ağırlıkları sabit kaldı. Aşağıdaki değerler bu tek batch’in ileri geçiş kontrolünden alındı.
+
+| Ölçüm | Değer |
+| --- | ---: |
+| Cross-Entropy | 4,735845 |
+| Ortalama Response KD loss | 48,484299 |
+| Toplam loss | 53,220142 |
 
 ## Kurulan akışı kendi ortamında kontrol et
 
