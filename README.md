@@ -10,14 +10,14 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 5 tamamlandı.** Doğruladığımız akış, CIFAR-100 görüntülerini diskteki veri kümesinden alıp ResNet34 Teacher'ın çıktısına kadar götürüyor.
+**Faz 6 tamamlandı.** CIFAR-100 görüntülerini diskteki veri kümesinden alıp hem ResNet34 Teacher hem de MobileNetV2 Student modelinden geçirdik. İki modelin sınıf skorlarını ve ara katman çıktılarını aynı görüntülerle karşılaştırdık.
 
-**CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → ResNet34 Teacher → 100 sınıf skoru ve iki özellik haritası**
+**CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
 | İncelemek istediğin bölüm | Dosya |
 | --- | --- |
 | Görüntüler nereden geliyor ve modele ne biçimde veriliyor? | [src/dataset.py](src/dataset.py) |
-| Teacher nasıl kuruluyor ve ne döndürüyor? | [src/models/teacher.py](src/models/teacher.py) |
+| Teacher ve Student nasıl kuruluyor, ne döndürüyor? | [Teacher](src/models/teacher.py), [Student](src/models/student.py) |
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher için hangi deney ayarları kaydedildi? | [configs/teacher.yaml](configs/teacher.yaml) |
 
@@ -84,7 +84,26 @@ Teacher, kaydedilen E0 ayarlarıyla 32 gerçek CIFAR-100 doğrulama görüntüs�
 | `stage2` | `(32, 128, 8, 8)` | Görüntü başına 128 kanallı, 8×8 özellik haritası |
 | `stage3` | `(32, 256, 4, 4)` | Görüntü başına 256 kanallı, 4×4 özellik haritası |
 
-Teacher testi, ağırlık indirmeden bu çıktı biçimini ve Teacher'ın logitlerinin aynı ResNet34 gövdesinin standart ileri geçişiyle eşleştiğini kontrol ediyor. Veri testleriyle birlikte **3 otomatik test geçti**. [Teacher testi](tests/test_teacher.py)
+Teacher testi, ağırlık indirmeden bu çıktı biçimini ve Teacher'ın logitlerinin aynı ResNet34 gövdesinin standart ileri geçişiyle eşleştiğini kontrol ediyor. Faz 5 doğrulamasında veri testleriyle birlikte üç otomatik test geçti. [Teacher testi](tests/test_teacher.py)
+
+## Faz 6 · MobileNetV2 Student
+
+1. **Daha küçük model kuruldu.** MobileNetV2, görüntüyü önce kanal başına ayrı ayrı işler, ardından kanalları 1×1 filtrelerle birleştirir. Bu yapı, Student için daha az parametreli bir mimari seçmemizin nedenlerinden biri. Model `weights=None` ile rastgele başlatıldı. Böylece deney tasarımında Student yöntemleri için aynı başlangıç koşulunu kullanabiliyoruz. Son sınıflandırma katmanı CIFAR-100 için 100 çıkış verecek şekilde değiştirildi. [Student modeli](src/models/student.py)
+2. **Teacher ile karşılaştırılabilir ara çıktılar alındı.** MobileNetV2'nin sıfırdan başlayan blok indekslerinden `6` ve `13`, sırasıyla `stage2` ve `stage3` olarak döndürülüyor. Bu bloklar, Teacher'ın aynı adlı çıktılarıyla yükseklik ve genişlik bakımından eşleşiyor. Kanal sayıları ise her mimarinin ürettiği özellik sayısına göre farklı.
+
+### İki model aynı görüntüleri işlediğinde
+
+İki model önce 2 örneklik sentetik bir batch ile CPU'da, ardından aynı 32 gerçek CIFAR-100 doğrulama görüntüsüyle MPS üzerinde çalıştırıldı. Aşağıdaki boyutlar MPS çalıştırmasında ölçüldü. Özellik haritalarındaki dört sayı sırasıyla **batch, kanal, yükseklik ve genişliği** gösteriyor.
+
+| Çıktı | ResNet34 Teacher | MobileNetV2 Student |
+| --- | --- | --- |
+| Sınıf skorları | `(32, 100)` | `(32, 100)` |
+| `stage2` | `(32, 128, 8, 8)` | `(32, 32, 8, 8)` |
+| `stage3` | `(32, 256, 4, 4)` | `(32, 96, 4, 4)` |
+
+Parametre sayımı Student için **2.351.972**, Teacher için **21.335.972** çıktı. Student yaklaşık **%89 daha az parametreye** sahip. Bu karşılaştırma model boyutunu ölçüyor.
+
+Student testi, logitlerin standart MobileNetV2 ileri geçişiyle eşleştiğini ve iki özellik haritasının doğru bloklardan alındığını kontrol ediyor. **Dört otomatik test geçti.** [Student testi](tests/test_student.py)
 
 ## Kurulan akışı kendi ortamında kontrol et
 
@@ -98,27 +117,32 @@ python -m src.dataset
 python -m pytest -q
 ```
 
-Veri kontrolünden sonra aşağıdaki örnek, doğrulama verisinden tek bir batch alır ve Teacher'ın üç çıktısının boyutunu yazdırır. Torchvision, ImageNet ağırlıkları yerel önbellekte yoksa ilk çalıştırmada indirir.
+Veri kontrolünden sonra aşağıdaki örnek, doğrulama verisinden tek bir batch alır ve aynı görüntüleri iki modelden geçirir. Torchvision, Teacher'ın ImageNet ağırlıkları yerel önbellekte yoksa ilk çalıştırmada indirir.
 
 ```bash
 python - <<'PY'
 import torch
 
 from src.dataset import make_loaders
+from src.models.student import StudentModel
 from src.models.teacher import TeacherModel
-from src.utils import get_device
+from src.utils import get_device, set_seed
 
+set_seed(42)
 _, validation_loader, _ = make_loaders(download=False)
 images, _ = next(iter(validation_loader))
 device = get_device()
-teacher = TeacherModel().to(device).eval()
-
-with torch.inference_mode():
-    logits, features = teacher(images.to(device))
-
+images = images.to(device)
 print(device)
-print(tuple(logits.shape))
-print(tuple(features["stage2"].shape))
-print(tuple(features["stage3"].shape))
+
+for model in (TeacherModel(), StudentModel()):
+    model = model.to(device).eval()
+    with torch.inference_mode():
+        logits, features = model(images)
+
+    print(type(model).__name__)
+    print("logits", tuple(logits.shape))
+    print("stage2", tuple(features["stage2"].shape))
+    print("stage3", tuple(features["stage3"].shape))
 PY
 ```
