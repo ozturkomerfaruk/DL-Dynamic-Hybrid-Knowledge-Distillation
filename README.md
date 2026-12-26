@@ -2,7 +2,7 @@
 
 Bu projenin araştırma sorusu, ResNet34 Teacher modelinin bilgisini CIFAR-100 üzerinde daha küçük bir MobileNetV2 Student modeline aktarırken, Teacher'ın tahmin belirsizliğine göre örnek bazında ağırlıklandırılan hibrit Knowledge Distillation'ın bağımsız ve sabit ağırlıklı yöntemlere göre daha iyi sınıflandırma performansı sağlayıp sağlayamadığıdır.
 
-Faz 0–2 kapsamında problem, deney ve veri tasarımı belirlendi. Geliştirme ortamı kuruldu ve **Faz 4 — CIFAR-100 veri altyapısı** gerçek veriyle doğrulandı.
+Faz 0–2 kapsamında problem, deney ve veri tasarımı belirlendi. Geliştirme ortamı kuruldu, CIFAR-100 veri altyapısı doğrulandı ve **Faz 5 — ResNet34 Teacher** gerçek veriyle MPS üzerinde doğrulandı.
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -67,6 +67,19 @@ python -m src.dataset
 python -m pytest -q
 ```
 
-## Geliştirme kaydı
+## Faz 5 · ResNet34 Teacher
 
-Tamamlanan işleri ve gerekçelerini proje değişiklikleriyle birlikte kayda almak için [AGENTS.md](AGENTS.md) eklendi. Proje çalışmalarının VS Code üzerinden yürütülmesi ve tamamlanan her fazın doğrulandıktan sonra commit edilip uzak depoya gönderilmesi çalışma kuralı olarak kayda alındı.
+- **Ön eğitim ve sınıflandırma katmanı.** ResNet34'ün artık bağlantılı gövdesi, önceden öğrenilmiş görüntü temsillerinden yararlanmak için Torchvision'ın ImageNet ağırlıklarıyla (`IMAGENET1K_V1`) başlatıldı. Son `fc` katmanı CIFAR-100'ün 100 sınıfına uyacak şekilde yeniden oluşturuldu. [Teacher modeli](src/models/teacher.py)
+- **Ara katmanlar.** Model, sınıf logitlerinin yanında `layer2` ve `layer3` özellik haritalarını `stage2` ve `stage3` olarak döndürüyor. Bu iki katman, farklı uzamsal çözünürlüklerden bilgi aktarımında kullanılabilmeleri için seçildi.
+
+### Doğrulama
+
+Modelin gövdesindeki ağırlıkların ImageNet arşiviyle eşleştiği doğrulandı. E0 ayarlarıyla 32 gerçek CIFAR-100 doğrulama görüntüsü Apple MPS üzerinde modelden geçirildi. Modelde 21.335.972 parametre sayıldı.
+
+| Çıktı | Tensör boyutu |
+| --- | --- |
+| Sınıf logitleri | `(32, 100)` |
+| `stage2` özellik haritası | `(32, 128, 8, 8)` |
+| `stage3` özellik haritası | `(32, 256, 4, 4)` |
+
+Ağırlık indirmeden çıktı boyutlarını ve logitlerin aynı ResNet34 ileri geçişiyle eşleştiğini kontrol eden bir test eklendi. Üç otomatik test de geçti. [Teacher testi](tests/test_teacher.py)
