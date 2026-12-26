@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 11 tamamlandı.** Uzamsal dikkat haritası (`attention_map`) ve L2-normalize kareli Öklid uzaklığına dayalı Attention KD loss eklendi; MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. Üç temel bilgi aktarımı kaybı (Response E2, Feature E3, Attention E4) ve Feature Adapters hazır ve doğrulanmış durumda; E2–E4 tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 12 tamamlandı.** Sabit ağırlıklı hibrit kayıp (`fixed_hybrid_loss`) eklendi ve Response, Feature, Attention bileşenleriyle birlikte MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. E2–E5 kayıp modülleri ve Feature Adapters hazır ve doğrulanmış durumda; bu deneylerin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -20,7 +20,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Teacher ve Student nasıl kuruluyor, ne döndürüyor? | [Teacher](src/models/teacher.py), [Student](src/models/student.py) |
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
-| Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Feature Adapters](src/models/adapters.py) |
+| Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -224,3 +224,23 @@ MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Stude
 | Stage 3 ortalama Attention KD loss | 0,276790 |
 | Ortalama Attention KD loss | 0,311064 |
 | Toplam loss | 5,046909 |
+
+## Faz 12 · Fixed Hybrid Knowledge Distillation
+
+1. **Üç bilgi kaynağı sabit ağırlıklarla birleştirildi.** `fixed_hybrid_loss()`, her görüntü için ayrı hesaplanan Cross-Entropy, Response KD, Feature KD ve Attention KD kayıplarını `L_H = L_CE + lambda_kd × (w_R·L_R + w_F·L_F + w_A·L_A)` biçiminde birleştirip batch ortalamasını döndürüyor. Varsayılan ağırlıklar `1/3, 1/3, 1/3`; fonksiyon toplamı `1` olan farklı sabit ağırlık üçlülerini de doğrulayarak destekliyor. [Hybrid loss](src/losses/hybrid_loss.py)
+2. **Dinamik yöntem için kontrol kaybı tanımlandı.** E5 ayarları (`T=4.0`, `lambda_kd=1.0`, `stage2` + `stage3`, eşit ağırlıklar) yapılandırma dosyasında tanımlı. Bu kurulum, üç bilgi kaynağını birlikte kullanmanın etkisini dinamik ağırlıklandırmadan ayırmak için kontrol grubu oluşturuyor. E5 tam eğitimi henüz çalıştırılmadı. [E5 ayarları](configs/hybrid_fixed.yaml)
+
+### Doğrulama
+
+Otomatik testler eşit ve özel sabit ağırlık formülünü, `lambda_kd=0` durumunu, üç KD bileşeni ve adaptörlerden birlikte geri yayılımı (Teacher gradyanlarının `None` kalmasını) ve geçersiz `lambda_kd`, ağırlık toplamı ve boyut hatalarını kontrol etti. **Toplam 38 test geçti.** [Hybrid loss testleri](tests/test_hybrid_loss.py)
+
+MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student ve `FeatureAdapters`, E5 ayarlarıyla aynı 32 CIFAR-100 eğitim görüntüsüyle çalıştırıldı. Dört kayıp vektörü de `(32,)` döndürdü. Tek AdamW adımında Student’ın tüm `158` eğitilebilir parametre tensörü ve iki adaptör ağırlığı güncellenirken Teacher sabit kaldı (`grad=None`, ayrılan MPS belleği `123,12 MB`). Eşit katsayıların farklı kayıp ve gradyan ölçekleri ürettiği de aynı batch üzerinde ölçüldü.
+
+| Bileşen | Ham ortalama | Ağırlıklı katkı (`1/3`) | Student gradyan L2 normu |
+| --- | ---: | ---: | ---: |
+| Cross-Entropy (`L_CE`) | 4,735845 | 4,735845 | 69,6347 |
+| Response KD (`L_R`) | 48,484299 | 16,161430 | 68,6125 |
+| Feature KD (`L_F`) | 0,999829 | 0,333276 | 0,3023 |
+| Attention KD (`L_A`) | 0,311064 | 0,103688 | 1,6565 |
+| Birleşik KD (`w·L`) | — | 16,598396 | — |
+| **Toplam loss (`L_H`)** | — | **21,334242** | — |
