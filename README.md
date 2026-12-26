@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 16 tamamlandı.** Yedi yöntemin tamamı (E0–E6) için matematiksel/mimari smoke testleri ve Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle 2 epoch’luk uçtan uca smoke koşuları (ayrıca `batch_size=16` kontrolü) uyarı vermeden tamamlandı; 69 otomatik test geçti. E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 16 tamamlandı; Faz 17 HPO altyapısı eklendi.** Yedi yöntemin tamamı (E0–E6) 2 epoch’luk gerçek CIFAR-100 Apple MPS smoke testlerinden uyarı vermeden geçti ve 5 adımlı sıralı hiperparametre arama aracı [hpo.py](hpo.py) doğrulandı; 72 otomatik test geçti. Faz 17 HPO arama koşuları ve E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -21,7 +21,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
-| Yedi yöntem tek eğitim ve doğrulama hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py) |
+| Yedi yöntem tek eğitim, doğrulama ve HPO hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO runner](hpo.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -317,3 +317,19 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | `hybrid_fixed` | 32 | 22,1714 | 20,7686 | 4,6376 | 0,48 s |
 | `hybrid_dynamic` | 32 | 45,3490 | 42,6655 | 4,6465 | 0,49 s |
 | `hybrid_dynamic` | 16 | 45,5157 | 42,3326 | 4,6060 | 0,33 s |
+
+## Faz 17 · Hiperparametre Optimizasyonu (Alt Adım: Arama Altyapısı)
+
+1. **Beş adımlı sıralı arama aracı eklendi.** [hpo.py](hpo.py), rehberdeki kontrollü optimizasyon sırasını tek komutla ve yalnızca doğrulama kümesi üzerinde yürütüyor (test kümesine dokunulmaz):
+   - Adım 1: Baseline Student öğrenme oranı (`0.001`, `0.0003`) — 2 deneme.
+   - Adım 2: Response KD sıcaklık ve ağırlık araması (`T=2, λ=0.5`; `T=4, λ=1.0`; `T=6, λ=0.25`; `T=8, λ=2.0`) — 4 deneme.
+   - Adım 3: Feature KD ve Attention KD ağırlık araması (`λ ∈ {0.5, 1.0, 2.0}`) — 6 deneme.
+   - Adım 4: Fixed Hybrid `λ ∈ {0.25, 0.5, 1.0}` — 3 deneme.
+   - Adım 5: Dynamic Hybrid `(response_min, response_max) ∈ {(0.2, 0.8), (0.1, 0.7), (0.3, 0.9)}` — 3 deneme.
+2. **Adımlar arası aktarım, kesintiden devam ve bildirim eklendi.** Her adımın en iyi doğrulama doğruluğunu veren ayarı (eşitlikte daha düşük doğrulama kaybı) otomatik olarak sonraki adımlara aktarılıyor. Her deneme bittiğinde `experiments/hpo/summary.csv` ve `experiments/hpo/best_hyperparams.json` güncelleniyor; aynı komut yeniden çalıştırıldığında tamamlanmış denemeler atlanıyor, yarıda kalan deneme `last_state.pt` üzerinden devam ediyor. Tüm adımlar tamamlandığında macOS masaüstü bildirimi ve sesli uyarı tetikleniyor.
+
+### Doğrulama
+
+Otomatik testler arama uzayının rehberle uyumunu, adım kazananlarının sonraki adımlara aktarılmasını, eşitlik kırma kuralını, özet dosyalarının yazılmasını ve tamamlanmış denemelerin atlanmasını kontrol etti. **Toplam 72 test uyarı vermeden (`-W error`) geçti.** [HPO testleri](tests/test_hpo.py)
+
+Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (`64` eğitim + `64` doğrulama, `1` epoch) `hpo.py --steps 1 2` geçici dizinde çalıştırıldı; Adım 1 seçiminin Adım 2’deki 4 denemeye aktarıldığı, her checkpoint’in yeniden doğrulandığı ve `summary.csv` ile `best_hyperparams.json` dosyalarının üretildiği doğrulandı. Tam 10 epoch’luk HPO koşuları henüz çalıştırılmadı.
