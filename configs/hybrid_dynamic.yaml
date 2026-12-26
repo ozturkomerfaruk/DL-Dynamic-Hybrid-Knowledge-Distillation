@@ -1,0 +1,33 @@
+# E6 — Entropy-Driven Dynamic Hybrid Knowledge Distillation
+experiment: E6
+method: hybrid_dynamic
+model:
+  architecture: mobilenet_v2
+  pretrained: false
+  num_classes: 100
+teacher:
+  checkpoint: checkpoints/teacher_best.pth
+dataset:
+  name: cifar100
+  image_size: 64
+  val_size: 0.1
+  split_seed: 42
+  batch_size: 32
+  num_workers: 0
+  pin_memory: false
+distillation:
+  temperature: 4.0
+  lambda_kd: 1.0
+  stages:
+    - stage2
+    - stage3
+  dynamic_weights:
+    response_min: 0.2
+    response_max: 0.8
+training:
+  seed: 42
+  epochs: 30
+  optimizer: adamw
+  lr: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine

@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# macOS
+.DS_Store
+._*
+
+# Datasets (downloaded locally by torchvision)
+data/*
+!data/.gitkeep
+
+# Model checkpoints & weights
+checkpoints/*
+!checkpoints/.gitkeep
+*.pth
+*.pt
+*.ckpt
+
+# Experiment logs & TensorBoard artifacts
+experiments/*
+!experiments/.gitkeep
+runs/
+*.tfevents*
+
+# Local IDE / editor files
+.vscode/
+.idea/
+*.swp

@@ -1,0 +1,26 @@
+# E0 — Teacher Model (ResNet34) on CIFAR-100
+experiment: E0
+method: teacher
+model:
+  architecture: resnet34
+  pretrained: true
+  num_classes: 100
+dataset:
+  name: cifar100
+  image_size: 64
+  val_size: 0.1
+  split_seed: 42
+  batch_size: 32
+  num_workers: 0
+  pin_memory: false
+training:
+  seed: 42
+  epochs: 30
+  optimizer: adamw
+  backbone_lr: 0.0001
+  fc_lr: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine
+  early_stopping_patience: 7
+checkpoint:
+  path: checkpoints/teacher_best.pth

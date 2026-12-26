@@ -1,0 +1,34 @@
+# E5 — Fixed-Weight Hybrid Knowledge Distillation
+experiment: E5
+method: hybrid_fixed
+model:
+  architecture: mobilenet_v2
+  pretrained: false
+  num_classes: 100
+teacher:
+  checkpoint: checkpoints/teacher_best.pth
+dataset:
+  name: cifar100
+  image_size: 64
+  val_size: 0.1
+  split_seed: 42
+  batch_size: 32
+  num_workers: 0
+  pin_memory: false
+distillation:
+  temperature: 4.0
+  lambda_kd: 1.0
+  stages:
+    - stage2
+    - stage3
+  weights:
+    response: 0.3333333333
+    feature: 0.3333333333
+    attention: 0.3333333333
+training:
+  seed: 42
+  epochs: 30
+  optimizer: adamw
+  lr: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine

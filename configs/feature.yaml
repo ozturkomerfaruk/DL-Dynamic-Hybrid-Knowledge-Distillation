@@ -1,0 +1,29 @@
+# E3 — Feature-Based Knowledge Distillation (Cosine Similarity + 1x1 Adapters)
+experiment: E3
+method: feature
+model:
+  architecture: mobilenet_v2
+  pretrained: false
+  num_classes: 100
+teacher:
+  checkpoint: checkpoints/teacher_best.pth
+dataset:
+  name: cifar100
+  image_size: 64
+  val_size: 0.1
+  split_seed: 42
+  batch_size: 32
+  num_workers: 0
+  pin_memory: false
+distillation:
+  stages:
+    - stage2
+    - stage3
+  lambda_kd: 1.0
+training:
+  seed: 42
+  epochs: 30
+  optimizer: adamw
+  lr: 0.001
+  weight_decay: 0.0001
+  scheduler: cosine
