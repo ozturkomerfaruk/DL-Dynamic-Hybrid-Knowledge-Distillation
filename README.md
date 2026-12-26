@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 6 tamamlandı.** CIFAR-100 görüntülerini diskteki veri kümesinden alıp hem ResNet34 Teacher hem de MobileNetV2 Student modelinden geçirdik. İki modelin sınıf skorlarını ve ara katman çıktılarını aynı görüntülerle karşılaştırdık.
+**Faz 7 tamamlandı.** ResNet34 Teacher CIFAR-100 üzerinde 30 epoch eğitildi. En iyi checkpoint, 29. epoch’ta %75,92 doğrulama doğruluğuna ulaştı. Aynı skor, checkpoint yeniden yüklendiğinde doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -19,7 +19,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Görüntüler nereden geliyor ve modele ne biçimde veriliyor? | [src/dataset.py](src/dataset.py) |
 | Teacher ve Student nasıl kuruluyor, ne döndürüyor? | [Teacher](src/models/teacher.py), [Student](src/models/student.py) |
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
-| Teacher için hangi deney ayarları kaydedildi? | [configs/teacher.yaml](configs/teacher.yaml) |
+| Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -105,6 +105,42 @@ Parametre sayımı Student için **2.351.972**, Teacher için **21.335.972** ç�
 
 Student testi, logitlerin standart MobileNetV2 ileri geçişiyle eşleştiğini ve iki özellik haritasının doğru bloklardan alındığını kontrol ediyor. **Dört otomatik test geçti.** [Student testi](tests/test_student.py)
 
+## Faz 7 · ResNet34 Teacher eğitimi
+
+1. **CIFAR-100'e ince ayar uygulandı.** ResNet34, ImageNet ağırlıklarıyla başlatıldı ve CIFAR-100 için oluşturulan 100 çıkışlı son katmanla birlikte bütün model eğitime açıldı. Sınıf tahminlerinin hatası, ham skorları (logitleri) gerçek etiketlerle karşılaştıran Cross-Entropy kaybıyla hesaplandı. [Eğitim modülü](src/train_teacher.py)
+2. **İki öğrenme oranı kullanıldı.** AdamW ile önceden öğrenmiş gövdeye `0.0001`, yeni sınıflandırma katmanına `0.001` başlangıç oranı verildi. Gövde böylece küçük adımlarla uyarlanırken yeni katman daha hızlı güncellenebiliyor. CosineAnnealingLR iki oranı da epoch sonunda düşürüyor. Ağırlık azaltma katsayısı `0.0001`, batch boyutu `32`, seed `42` ve eğitim üst sınırı `30` epoch olarak ayarlandı. [E0 ayarları](configs/teacher.yaml)
+3. **Doğrulama model seçimine bağlandı.** Her epoch sonunda 5.000 doğrulama görüntüsünde kayıp ve top-1 doğruluk ölçülüyor. Top-1, modelin en yüksek skor verdiği sınıfın gerçek etiketle eşleşme oranı. Doğruluk yükseldiğinde ağırlıklar `checkpoints/teacher_best.pth` dosyasına yazılıyor. Art arda 7 epoch boyunca artış olmaması erken durdurma ölçütü olarak kullanılıyor.
+
+Eğitim ve doğrulama ölçümleri yerel `experiments/E0/history.csv` dosyasına epoch başına bir satır olarak yazılıyor. Eğitim komutu depo kökünde çalıştırıldı.
+
+```bash
+source .venv/bin/activate
+python -m src.train_teacher --config configs/teacher.yaml
+```
+
+### E0 eğitim sonucu
+
+Eğitim Apple MPS üzerinde 30 epoch sürdü. Epoch sürelerinin toplamı yaklaşık 50 dakikaydı. Her epoch sonunda aynı 5.000 CIFAR-100 doğrulama görüntüsü kullanıldı.
+
+| Epoch | Eğitim kaybı | Eğitim doğruluğu | Doğrulama kaybı | Doğrulama doğruluğu |
+| --- | ---: | ---: | ---: | ---: |
+| 1 · İlk ölçüm | 2,0547 | %45,74 | 1,3734 | %61,26 |
+| 29 · En iyi doğrulama | 0,0427 | %98,60 | 1,3771 | **%75,92** |
+| 30 · Son ölçüm | 0,0383 | %98,81 | 1,3978 | %75,50 |
+
+Checkpoint seçim ölçütü doğrulama doğruluğuydu. En yüksek değeri 29. epoch verdiği için `checkpoints/teacher_best.pth` o epoch’un ağırlıklarını içeriyor. Dosyayı yeniden yükleyip modeli değerlendirme moduna aldığımızda ve parametrelerini dondurduğumuzda MPS üzerinde **5.000 görüntünün 3.796’sı doğru sınıflandırıldı**. Doğrulama doğruluğu **%75,92**, Cross-Entropy kaybı **1,377051** olarak yeniden ölçüldü.
+
+Checkpoint ve epoch bazındaki `experiments/E0/history.csv` dosyası yerelde saklanıyor. Doğrulama testleri, son batch daha küçük olduğunda her örneğin kayba eşit katkı verdiğini ve checkpoint’in yeniden yüklenebilir bir ağırlık dosyası olarak kaydedildiğini kontrol ediyor. **Altı otomatik test geçti.** [Eğitim testleri](tests/test_train_teacher.py)
+
+Yereldeki eğitilmiş Teacher’ı aşağıdaki yardımcıyla açabiliyoruz. Yardımcı, dosyadaki ağırlıkları yükleyip modeli değerlendirme moduna alır ve parametre gradyanlarını kapatır.
+
+```python
+from src.train_teacher import load_frozen_teacher
+from src.utils import get_device
+
+teacher = load_frozen_teacher("checkpoints/teacher_best.pth", get_device())
+```
+
 ## Kurulan akışı kendi ortamında kontrol et
 
 Depo kökünde kurulu sanal ortamı etkinleştir. Ortam kontrolü seçilen cihazı ve küçük tensör çarpımının sonucunu, veri kontrolü ise üç bölümün sınıf sayılarını ve ilk batch biçimlerini gösterir.
@@ -117,7 +153,7 @@ python -m src.dataset
 python -m pytest -q
 ```
 
-Veri kontrolünden sonra aşağıdaki örnek, doğrulama verisinden tek bir batch alır ve aynı görüntüleri iki modelden geçirir. Torchvision, Teacher'ın ImageNet ağırlıkları yerel önbellekte yoksa ilk çalıştırmada indirir.
+Aşağıdaki örnek Faz 6’daki çıktı boyutu kontrolünü tekrarlar. Doğrulama verisinden bir batch alıp aynı görüntüleri iki modelden geçirir. Bu örnekte Teacher, ImageNet başlangıç ağırlıklarıyla kurulur. Torchvision bu ağırlıkları gerektiğinde indirir.
 
 ```bash
 python - <<'PY'
