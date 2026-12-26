@@ -1,85 +1,124 @@
 # DL-Dynamic-Hybrid-Knowledge-Distillation
 
-Bu projenin araştırma sorusu, ResNet34 Teacher modelinin bilgisini CIFAR-100 üzerinde daha küçük bir MobileNetV2 Student modeline aktarırken, Teacher'ın tahmin belirsizliğine göre örnek bazında ağırlıklandırılan hibrit Knowledge Distillation'ın bağımsız ve sabit ağırlıklı yöntemlere göre daha iyi sınıflandırma performansı sağlayıp sağlayamadığıdır.
+## Proje neyi araştırıyor?
 
-Faz 0–2 kapsamında problem, deney ve veri tasarımı belirlendi. Geliştirme ortamı kuruldu, CIFAR-100 veri altyapısı doğrulandı ve **Faz 5 — ResNet34 Teacher** gerçek veriyle MPS üzerinde doğrulandı.
+Bir görüntü sınıflandırma modelini küçültürken doğruluğunu ne kadar koruyabiliriz? Bu projede büyük model olarak **ResNet34 (Teacher)**, daha küçük model olarak **MobileNetV2 (Student)** seçildi. Her iki model için görüntü sınıflandırma problemi **CIFAR-100** üzerinde tanımlandı.
+
+Knowledge Distillation, küçük modelin veri etiketlerine ek olarak büyük modelin ürettiği çıktılardan öğrenmesi fikridir. Örneğin etiket görüntünün hangi sınıfa ait olduğunu söyler. Teacher'ın 100 sınıfa verdiği ham puanlar, modelin o görüntüyü başka hangi sınıflara yakın bulduğunu da gösterir. Ara katman çıktıları ise Teacher'ın görüntüyü içeride nasıl temsil ettiği hakkında farklı bir bilgi kaynağı sağlar.
+
+Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü için bu bilgi kaynaklarına farklı ağırlık vermenin Student'ın sınıflandırma başarısını artırıp artırmayacağıdır.
+
+## Depoda şu anda ne çalışıyor?
+
+**Faz 5 tamamlandı.** Doğruladığımız akış, CIFAR-100 görüntülerini diskteki veri kümesinden alıp ResNet34 Teacher'ın çıktısına kadar götürüyor.
+
+**CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → ResNet34 Teacher → 100 sınıf skoru ve iki özellik haritası**
+
+| İncelemek istediğin bölüm | Dosya |
+| --- | --- |
+| Görüntüler nereden geliyor ve modele ne biçimde veriliyor? | [src/dataset.py](src/dataset.py) |
+| Teacher nasıl kuruluyor ve ne döndürüyor? | [src/models/teacher.py](src/models/teacher.py) |
+| Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
+| Teacher için hangi deney ayarları kaydedildi? | [configs/teacher.yaml](configs/teacher.yaml) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
-- **Bilgi aktarım problemi tanımlandı.** Student'ın gerçek etiketlerin yanında Teacher'ın sınıf tahminlerinden ve ara katman temsillerinden nasıl yararlanabileceği araştırmanın odağı olarak belirlendi.
-- **Model rolleri ve deney grupları belirlendi.** ResNet34 Teacher, MobileNetV2 Student olarak seçildi. Bilgi aktarım yöntemlerinin etkisini aynı mimaride karşılaştırabilmek için yalnızca gerçek etiketlerle eğitilen MobileNetV2, baseline olarak tanımlandı. Sabit ağırlıklı hibrit yöntem, dinamik ağırlıklandırmanın etkisini karşılaştırmak için kontrol olarak seçildi.
-- **Veri stratejisi belirlendi.** CIFAR-100 için sınıf oranlarını koruyan 45.000 eğitim ve 5.000 doğrulama örneği ile CIFAR-100'ün orijinal 10.000 örneklik test kümesi esas alındı. Doğrulama kümesinin model seçiminde, test kümesinin nihai değerlendirmede kullanılması kararlaştırıldı. Ara katmanlarda daha büyük uzamsal özellik haritaları elde etmek için giriş boyutu 64×64 olarak seçildi.
+- **Karşılaştırmanın referansı belirlendi.** Yalnızca gerçek etiketlerle öğrenen bir MobileNetV2, Student için başlangıç çizgisi (baseline) olarak tanımlandı. Karşılaştırmalarda Student mimarisi aynı tutularak öğrenme yönteminin etkisinin ölçülmesi esas alındı.
+- **Bilgi kaynakları seçildi.** Teacher'ın sınıf skorları Response KD, ara katman özellikleri Feature KD, görüntünün hangi bölgelerinde güçlü aktivasyon oluştuğunu gösteren haritalar ise Attention KD için bilgi kaynağı olarak belirlendi. Sabit ağırlıklı hibrit yöntem, dinamik ağırlıklandırmanın etkisini ölçmek için karşılaştırma grubu olarak seçildi.
+- **Veri bölümlerinin görevleri belirlendi.** Eğitim verisi ağırlıkların öğrenilmesine, doğrulama verisi model ve ayar seçimine, orijinal test verisi nihai değerlendirmeye ayrıldı. Sınıf dağılımının bölme sırasında korunması kararlaştırıldı.
 
-## Faz 3 · Geliştirme ortamı ve proje iskeleti
+## Faz 3 · Geliştirme ortamı ve deney ayarları
 
-- **Python ortamı kuruldu.** Apple Silicon üzerinde yerel çalışan Python 3.12 ile izole `.venv` oluşturuldu. Ortamı aynı paket sürümleriyle kurabilmek için bağımlılıklar [requirements.txt](requirements.txt) dosyasında sabitlendi.
-- **Ortak yardımcılar eklendi.** Rastgelelik tohumunu ayarlama, MPS varsa onu yoksa CPU'yu seçme ve MPS üzerinde ayrılan belleği okuma işlemleri [src/utils.py](src/utils.py) içinde toplandı. Aynı dosya cihazı doğrulamak için küçük bir tensör çarpımı çalıştırıyor.
-- **Modüler klasör iskeleti oluşturuldu.** Model, kayıp ve test koduna ayrı yer açmak için `src/models/`, `src/losses/` ve `tests/` paketleri tanımlandı. `data/`, `checkpoints/`, `experiments/` ve `results/` klasörleri `.gitkeep` ile depoya eklendi. Yerel ortamı, veri dosyalarını, model ağırlıklarını ve deney loglarını Git dışında tutmak için [.gitignore](.gitignore) düzenlendi.
+1. Apple Silicon üzerinde Python 3.12 için ayrı bir `.venv` ortamı oluşturuldu. Projenin paketlerini sistem Python'ından ayırmak ve aynı sürümlerle çalışabilmek için kullanılan sürümler [requirements.txt](requirements.txt) dosyasına kaydedildi.
+2. Tekrar kullanılan cihaz seçimi, rastgelelik ayarı ve MPS bellek kontrolü [src/utils.py](src/utils.py) dosyasına alındı. MPS kullanılabiliyorsa Apple GPU, aksi durumda CPU seçiliyor. Apple M2 üzerinde Python 3.12.15 (`arm64`) ve PyTorch 2.16.0 ile 3×3 tensör çarpımı MPS üzerinde tamamlandı. Paket sürümleri ve bağımlılık uyumu da doğrulandı.
+3. Model, kayıp ve test kodu için `src/models/`, `src/losses/` ve `tests/` ayrıldı. Veri, model ağırlıkları ve deney çıktıları için proje klasörleri oluşturuldu. Yerelde bulunan büyük dosyaların Git'e eklenmesini önleyen kurallar [.gitignore](.gitignore) dosyasına yazıldı.
 
-### Depoya eklenen deney yapılandırmaları
+### Deney dosyaları
 
-Deney ayarlarını koddan bağımsız tutmak için E0–E6 için yedi YAML dosyası eklendi. Ortak başlangıç ayarları olarak `image_size=64`, `val_size=0.1`, `split_seed=42`, `batch_size=32`, `num_workers=0` ve `pin_memory=false` kaydedildi. Eğitim seed'i `42`, epoch sayısı `30` olarak tanımlandı.
+Deneylerin ayarları Python kodundan bağımsız düzenlenebilmesi için yedi YAML dosyasına yazıldı. Bu dosyalara 64×64 görüntü boyutu, yüzde 10 doğrulama oranı, 32 görüntülük batch, `42` başlangıç seed'i ve 30 epoch gibi başlangıç değerleri kaydedildi.
 
-| Deney | Yapılandırma |
-| --- | --- |
-| E0 · ResNet34 Teacher | [teacher.yaml](configs/teacher.yaml) |
-| E1 · MobileNetV2 supervised baseline | [baseline.yaml](configs/baseline.yaml) |
-| E2 · Response KD | [response.yaml](configs/response.yaml) |
-| E3 · Feature KD | [feature.yaml](configs/feature.yaml) |
-| E4 · Attention KD | [attention.yaml](configs/attention.yaml) |
-| E5 · Sabit ağırlıklı hibrit KD | [hybrid_fixed.yaml](configs/hybrid_fixed.yaml) |
-| E6 · Entropiye dayalı dinamik hibrit KD | [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) |
+| Deney | Kaydedilen karşılaştırma | Ayar dosyası |
+| --- | --- | --- |
+| E0 | ResNet34 Teacher | [teacher.yaml](configs/teacher.yaml) |
+| E1 | MobileNetV2 baseline | [baseline.yaml](configs/baseline.yaml) |
+| E2 | Sınıf skorlarıyla bilgi aktarımı | [response.yaml](configs/response.yaml) |
+| E3 | Ara katman özellikleriyle bilgi aktarımı | [feature.yaml](configs/feature.yaml) |
+| E4 | Dikkat haritalarıyla bilgi aktarımı | [attention.yaml](configs/attention.yaml) |
+| E5 | Sabit ağırlıklı hibrit yöntem | [hybrid_fixed.yaml](configs/hybrid_fixed.yaml) |
+| E6 | Entropiye dayalı dinamik hibrit yöntem | [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) |
 
-### Doğrulama
+## Faz 4 · CIFAR-100 görüntüleri nasıl hazırlanıyor?
 
-Apple M2 üzerinde Python 3.12.15 (`arm64`) ve PyTorch 2.16.0 ile `Device: mps` çıktısı alındı ve 3×3 tensör çarpımı tamamlandı. `python -m pip check` bağımlılık uyuşmazlığı bulmadı. Kurulu paket sürümlerinin `requirements.txt` ile eşleştiği ve yedi YAML dosyasının okunabildiği doğrulandı.
+1. **Veri indirildi.** Torchvision, CIFAR-100 arşivini `data/` altına indirdi ve açtı. Yükleyici bir sonraki çalıştırmada bu yerel kopyayı kullanıyor. [CIFAR-100 veri kümesi](https://cave.cs.toronto.edu/kriz/cifar.html)
+2. **Eğitim ve doğrulama bölündü.** Orijinal 50.000 eğitim örneğinin yüzde 90'ı eğitime, yüzde 10'u doğrulamaya ayrıldı. Bölme her sınıfın oranını koruyor ve `split_seed=42` ile tekrarlanabiliyor. CIFAR-100'ün orijinal test bölümü ayrı tutuldu.
+3. **Görüntü dönüşümleri eklendi.** Eğitim görüntülerine çeşitlilik katmak için dolgulu rastgele kırpma ve rastgele yatay çevirme uygulandı. Doğrulama ve testte aynı görüntüyü tekrar okuduğumuzda aynı sonucu alabilmek için bu işlemler yalnızca eğitimde kullanılıyor. Üç bölümde de görüntüler 64×64 boyutuna getiriliyor, tensöre çevriliyor ve Teacher'ın ImageNet başlangıç ağırlıklarıyla uyumlu biçimde normalize ediliyor.
+4. **Üç DataLoader oluşturuldu.** `make_loaders()` sırasıyla eğitim, doğrulama ve test yükleyicilerini döndürüyor. DataLoader, örnekleri tek tek vermek yerine varsayılan olarak 32 görüntü ve 32 etiketten oluşan bir grup (batch) veriyor. Eğitim sırası ayrı bir seed ile karıştırılıyor. Doğrulama ve test sıralı okunuyor. Rehberdeki başlangıç bellek ayarları gereği ek veri yükleme süreçleri açılmıyor (`num_workers=0`) ve `pin_memory=False` kullanılıyor. [Veri yükleyicisi](src/dataset.py)
 
-```bash
-source .venv/bin/activate
-python -m src.utils
-python -m pip check
-```
+### Gerçek veriyle kontrol edilenler
 
-## Faz 4 · CIFAR-100 veri altyapısı
+Eğitim ile doğrulama arasında ortak örnek bulunmadığı ve iki bölümün birlikte orijinal 50.000 eğitim örneğini kapsadığı doğrulandı. Üç bölüm de 100 sınıf içeriyor.
 
-- **Veri yükleme.** Resmî CIFAR-100 arşivi Torchvision ile `data/` altına indirildi ve açıldı. [src/dataset.py](src/dataset.py), yükleyicileri her çalıştırmada arşivi yeniden indirmemek için yerel dosyaları kullanıyor. [CIFAR-100 veri kümesi](https://cave.cs.toronto.edu/kriz/cifar.html)
-- **Görüntü ön işleme.** Eğitimde örnek çeşitliliği için rastgele kırpma ve yatay çevirme eklendi. Doğrulama ve test aynı sabit ön işlemeyi kullanıyor. Bütün görüntüler 64×64 boyutuna getirilip tensöre dönüştürülüyor ve Teacher için seçilen ImageNet ağırlıklarıyla uyumlu biçimde normalize ediliyor.
-- **Veri bölme.** Orijinal eğitim kümesi `split_seed=42` ile sınıf oranları korunarak %90 eğitim ve %10 doğrulama olarak bölünüyor. Doğrulamaya ayrı bir veri nesnesi verildiği için eğitimdeki rastgele dönüşümler doğrulamaya uygulanmıyor. CIFAR-100'ün orijinal test bölümü ayrı bir yükleyicide kullanılıyor.
-- **DataLoader ayarları.** Rehberdeki başlangıç bellek ayarları `make_loaders()` varsayılanlarına aktarıldı (`batch_size=32`, `num_workers=0`, `pin_memory=False`). Eğitim örneklerinin sırasını yeniden üretebilmek için karıştırma işlemi veri bölümünden bağımsız bir seed (`seed=42`) ile başlatılıyor. Doğrulama ve test sıralı okunuyor.
-
-### Gerçek veriyle doğrulama
-
-Eğitim ve doğrulama indekslerinin çakışmadığı ve orijinal 50.000 eğitim örneğinin tamamını kapsadığı doğrulandı. Üç bölümün her birinde 100 sınıf bulundu.
-
-| Bölüm | Görüntü sayısı | Sınıf başına görüntü |
+| Veri bölümü | Toplam görüntü | Sınıf başına |
 | --- | ---: | ---: |
 | Eğitim | 45.000 | 450 |
 | Doğrulama | 5.000 | 50 |
 | Test | 10.000 | 100 |
 
-Her yükleyicinin ilk batch'i `(32, 3, 64, 64)` biçiminde `float32` görüntü tensörleri ve `(32,)` biçiminde `int64` etiketler döndürdü. Eğitim seed'i `42`'den `123`'e değiştirildiğinde karıştırma sırası değişti ve veri bölümü sabit kaldı. Doğrulama ve test batch'leri tekrar okunduğunda birebir aynı çıktı alındı.
+Her bölümün ilk batch'inde görüntüler `(32, 3, 64, 64)` biçiminde `float32` tensörlerdi. Bu sırasıyla 32 görüntü, 3 renk kanalı, 64 piksel yükseklik ve 64 piksel genişlik demek. Etiketler ise her görüntü için bir sınıf numarası içeren `(32,)` biçiminde `int64` bir tensördü.
 
-Veri bölümünü ve değerlendirme dönüşümlerini indirme gerektirmeden kontrol eden iki [otomatik test](tests/test_dataset.py) eklendi. İki test de geçti.
+Eğitim seed'i `42` yerine `123` olduğunda görüntülerin sırası değişti ve bölümlere üyelik aynı kaldı. Doğrulama ve test batch'leri yeniden okunduğunda aynı çıktılar alındı. [Veri testleri](tests/test_dataset.py)
+
+## Faz 5 · ResNet34 Teacher bir görüntüden ne çıkarıyor?
+
+1. **ResNet34 gövdesi kuruldu.** Görüntüleri işleyen katmanlar, daha önce görüntü temsilleri öğrenmiş bir başlangıç noktası sağlamak için Torchvision'ın ImageNet ağırlıklarıyla (`IMAGENET1K_V1`) başlatıldı. Gövde ağırlıklarının arşivle eşleştiği kontrol edildi.
+2. **Sınıflandırma katmanı değiştirildi.** Orijinal son katmanın yerine CIFAR-100 için 100 çıkışlı bir `fc` katmanı eklendi. Her çıkış, bir sınıfın ham skoru (logit). Bu skorlar modelin son katmanından doğrudan gelir.
+3. **İki ara katman çıkışı alındı.** İleri geçişte `layer2` çıktısı `stage2`, `layer3` çıktısı `stage3` olarak saklanıyor. Böylece aynı görüntü için biri daha ayrıntılı bir 8×8 ızgarada, diğeri daha küçük bir 4×4 ızgarada iki özellik haritası elde ediliyor. Bu haritalar sınıf skorlarının yanında modelin görüntüden çıkardığı ara temsilleri de erişilebilir kılıyor. [Teacher modeli](src/models/teacher.py)
+
+### MPS üzerinde alınan çıktılar
+
+Teacher, kaydedilen E0 ayarlarıyla 32 gerçek CIFAR-100 doğrulama görüntüsünü Apple MPS üzerinde tek bir ileri geçişte işledi. **21.335.972 parametre** sayıldı ve aşağıdaki boyutlar ölçüldü.
+
+| Çıktı | Ölçülen boyut | Okunuşu |
+| --- | --- | --- |
+| Sınıf skorları | `(32, 100)` | 32 görüntünün her biri için 100 skor |
+| `stage2` | `(32, 128, 8, 8)` | Görüntü başına 128 kanallı, 8×8 özellik haritası |
+| `stage3` | `(32, 256, 4, 4)` | Görüntü başına 256 kanallı, 4×4 özellik haritası |
+
+Teacher testi, ağırlık indirmeden bu çıktı biçimini ve Teacher'ın logitlerinin aynı ResNet34 gövdesinin standart ileri geçişiyle eşleştiğini kontrol ediyor. Veri testleriyle birlikte **3 otomatik test geçti**. [Teacher testi](tests/test_teacher.py)
+
+## Kurulan akışı kendi ortamında kontrol et
+
+Depo kökünde kurulu sanal ortamı etkinleştir. Ortam kontrolü seçilen cihazı ve küçük tensör çarpımının sonucunu, veri kontrolü ise üç bölümün sınıf sayılarını ve ilk batch biçimlerini gösterir.
 
 ```bash
 source .venv/bin/activate
+python -m pip check
+python -m src.utils
 python -m src.dataset
 python -m pytest -q
 ```
 
-## Faz 5 · ResNet34 Teacher
+Veri kontrolünden sonra aşağıdaki örnek, doğrulama verisinden tek bir batch alır ve Teacher'ın üç çıktısının boyutunu yazdırır. Torchvision, ImageNet ağırlıkları yerel önbellekte yoksa ilk çalıştırmada indirir.
 
-- **Ön eğitim ve sınıflandırma katmanı.** ResNet34'ün artık bağlantılı gövdesi, önceden öğrenilmiş görüntü temsillerinden yararlanmak için Torchvision'ın ImageNet ağırlıklarıyla (`IMAGENET1K_V1`) başlatıldı. Son `fc` katmanı CIFAR-100'ün 100 sınıfına uyacak şekilde yeniden oluşturuldu. [Teacher modeli](src/models/teacher.py)
-- **Ara katmanlar.** Model, sınıf logitlerinin yanında `layer2` ve `layer3` özellik haritalarını `stage2` ve `stage3` olarak döndürüyor. Bu iki katman, farklı uzamsal çözünürlüklerden bilgi aktarımında kullanılabilmeleri için seçildi.
+```bash
+python - <<'PY'
+import torch
 
-### Doğrulama
+from src.dataset import make_loaders
+from src.models.teacher import TeacherModel
+from src.utils import get_device
 
-Modelin gövdesindeki ağırlıkların ImageNet arşiviyle eşleştiği doğrulandı. E0 ayarlarıyla 32 gerçek CIFAR-100 doğrulama görüntüsü Apple MPS üzerinde modelden geçirildi. Modelde 21.335.972 parametre sayıldı.
+_, validation_loader, _ = make_loaders(download=False)
+images, _ = next(iter(validation_loader))
+device = get_device()
+teacher = TeacherModel().to(device).eval()
 
-| Çıktı | Tensör boyutu |
-| --- | --- |
-| Sınıf logitleri | `(32, 100)` |
-| `stage2` özellik haritası | `(32, 128, 8, 8)` |
-| `stage3` özellik haritası | `(32, 256, 4, 4)` |
+with torch.inference_mode():
+    logits, features = teacher(images.to(device))
 
-Ağırlık indirmeden çıktı boyutlarını ve logitlerin aynı ResNet34 ileri geçişiyle eşleştiğini kontrol eden bir test eklendi. Üç otomatik test de geçti. [Teacher testi](tests/test_teacher.py)
+print(device)
+print(tuple(logits.shape))
+print(tuple(features["stage2"].shape))
+print(tuple(features["stage3"].shape))
+PY
+```
