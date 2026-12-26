@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 17 hiperparametre araması (18 deneme × 10 epoch) tamamlandı; kazanan ayarlarla 30 epoch tam doğrulama eğitimleri başlatılıyor.** Yalnızca doğrulama kümesi üzerinde yürütülen 5 adımlı HPO sonucunda `lr=0.001`, Response (`T=4, λ=1.0`), Feature (`λ=2.0`, 10 epoch’ta **%43,72**), Attention (`λ=1.0`, **%42,92**), Fixed Hybrid (`λ=1.0`, **%41,84**) ve Dynamic Hybrid (`r=[0.1, 0.7]`, **%41,38**) seçildi; `configs/feature.yaml` ve `configs/hybrid_dynamic.yaml` güncellendi. CIFAR-100 doğrulama kümesinde 30 epoch’luk mevcut koşularda ResNet34 Teacher %75,92, MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı.
+**Faz 17 tamamlandı.** Yalnızca doğrulama kümesi üzerinde 5 adımlı hiperparametre araması (18 deneme × 10 epoch) tamamlandı ve kazanan ayarlarla E2–E6 modellerinin tamamı `seed=42` ile 30 epoch eğitilip checkpoint yeniden yükleme doğrulamasından geçti (test kümesine dokunulmadı). CIFAR-100 doğrulama kümesinde (5.000 görüntü) 30 epoch sonuçları: ResNet34 Teacher **%75,92**, MobileNetV2 baseline **%54,96**, Response KD **%56,24**, Feature KD **%58,54**, Attention KD **%56,16**, Fixed Hybrid **%55,32** ve Dynamic Hybrid **%55,94**. Tüm 5 bilgi aktarımı yöntemi baseline’ı geçti; en yüksek doğrulama başarımını Feature KD (`λ=2.0`) verdi.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -318,10 +318,11 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | `hybrid_dynamic` | 32 | 45,3490 | 42,6655 | 4,6465 | 0,49 s |
 | `hybrid_dynamic` | 16 | 45,5157 | 42,3326 | 4,6060 | 0,33 s |
 
-## Faz 17 · Hiperparametre Optimizasyonu (Alt Adım: 10 Epoch Tarama Tamamlandı)
+## Faz 17 · Hiperparametre Optimizasyonu ve 30 Epoch Doğrulama
 
 1. **Beş adımlı sıralı arama aracı kuruldu ve çalıştırıldı.** [hpo.py](hpo.py), rehberdeki kontrollü optimizasyon sırasını tek komutla ve yalnızca doğrulama kümesi (`5.000` görüntü) üzerinde yürüttü (test kümesine hiç dokunulmadı). Tüm 18 deneme (`10` epoch, `seed=42`, `batch_size=32`, Apple MPS) toplam **245,5 dakikada** tamamlandı; her denemenin en iyi checkpoint’i yeniden yüklenerek doğrulandı ve sonuçlar `experiments/hpo/summary.csv` ile `experiments/hpo/best_hyperparams.json` dosyalarına kaydedildi.
 2. **Kazanan hiperparametreler YAML yapılandırmalarına işlendi.** Adım 1’de `lr=0.001` (`%41,26`), `lr=0.0003`’ü (`%35,42`) açık farkla geçti (mevcut 30 epoch E1 baseline zaten `lr=0.001` ile eğitilmişti). Response (`T=4.0, λ=1.0`), Attention (`λ=1.0`) ve Fixed Hybrid (`λ=1.0`) mevcut YAML varsayılanlarını korudu. Feature KD için `λ=2.0` (`%43,72`, 18 deneme arasında en yüksek 10 epoch doğruluğu ve en düşük doğrulama CE `2,0812`) seçilerek [feature.yaml](configs/feature.yaml) güncellendi. Dynamic Hybrid için `response_min=0.1, response_max=0.7` (`%41,38`) seçilerek [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) güncellendi.
+3. **Kazanan adaylar 30 epoch tam eğitimle doğrulandı.** Güncel `configs/*.yaml` dosyalarıyla E2–E6 (`response_seed42`, `feature_seed42`, `attention_seed42`, `hybrid_fixed_seed42`, `hybrid_dynamic_seed42`) Apple MPS üzerinde `seed=42` ile 30’ar epoch (toplam **191,1 dakika**) eğitildi. Beş koşunun tamamında en iyi checkpoint temiz `StudentModel` örneğine yeniden yüklenerek doğrulama kaybı ve top-1 doğruluğu birebir doğrulandı.
 
 ### 10 Epoch HPO Doğrulama Sonuçları (`seed=42`, `5.000` doğrulama görüntüsü)
 
@@ -346,4 +347,17 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | 5 | `step5_hybrid_dynamic_r0.1_0.7` | `hybrid_dynamic` | `T=4, λ=1.0, r=[0.1,0.7]` | 3,2781 | **%41,38** | 14,1 dk |
 | 5 | `step5_hybrid_dynamic_r0.3_0.9` | `hybrid_dynamic` | `T=4, λ=1.0, r=[0.3,0.9]` | 3,4566 | %40,14 | 13,3 dk |
 
-Otomatik testler HPO arama uzayını, adım kazananlarının aktarımını, özet kayıtlarını ve atlama/devam mantığını doğruladı (**72 test uyarı vermeden geçti**). [HPO testleri](tests/test_hpo.py) Kazanan ayarlarla E2–E6 tam 30 epoch doğrulama eğitimleri henüz tamamlanmadı.
+### 30 Epoch Tam Eğitim Doğrulama Karşılaştırması (`seed=42`, `5.000` doğrulama görüntüsü)
+
+| Deney | Yöntem | Seçilen ayar | En iyi epoch | Eğitim acc | Doğrulama CE | Doğrulama acc | Baseline farkı | Süre |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| E0 | `teacher` (ResNet34) | `backbone 1e-4, fc 1e-3` | 29 | %98,60 | 1,3771 | **%75,92** | — | 49,7 dk |
+| E1 | `baseline` | `lr=0.001` | 29 | %60,86 | 1,6683 | **%54,96** | — | 29,4 dk |
+| E2 | `response` | `T=4.0, λ=1.0` | 28 | %59,94 | 2,7375 | **%56,24** | +1,28 puan | 42,9 dk |
+| E3 | `feature` | `λ=2.0` | 29 | %64,12 | **1,5532** | **%58,54** | **+3,58 puan** | 39,9 dk |
+| E4 | `attention` | `λ=1.0` | 30 | %62,30 | 1,6210 | **%56,16** | +1,20 puan | 35,6 dk |
+| E5 | `hybrid_fixed` | `T=4.0, λ=1.0, w=1/3` | 26 | %59,50 | 2,4351 | **%55,32** | +0,36 puan | 36,2 dk |
+| E6 | `hybrid_dynamic` | `T=4.0, λ=1.0, r=[0.1,0.7]` | 30 | %60,66 | 2,6690 | **%55,94** | +0,98 puan | 36,5 dk |
+
+- **Doğrulanan gözlemler:** Beş KD yönteminin tamamı baseline’ı geçti. En yüksek doğrulama başarımını (`%58,54`, `+3,58` puan) ve en düşük doğrulama Cross-Entropy kaybını (`1,5532`) Feature KD (`λ=2.0`) verdi. Dynamic Hybrid (`%55,94`), sabit eşit ağırlıklı kontrol modeli Fixed Hybrid’i (`%55,32`) `+0,62` puan geçti; ancak `T=4` Response KL teriminin ölçeği (`~48,5`) hibrit bileşimde baskın kaldığından E5 ve E6 tek başına Feature KD’nin gerisinde kaldı.
+- Tüm checkpoint’ler (`checkpoints/*_seed42.pth`) ve 30 epoch’luk `experiments/*/history.csv` dosyaları yerelde saklanıyor. **72 otomatik test uyarı vermeden (`-W error`) geçti.** [HPO testleri](tests/test_hpo.py)
