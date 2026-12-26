@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 10 tamamlandı.** Feature Adapter (1×1 konvolüsyon) ve Cosine Similarity tabanlı Feature KD loss eklendi; MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. Response KD (E2) ve Feature KD (E3) kayıp modülleri hazır ve doğrulanmış durumda; bu iki yöntemin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 11 tamamlandı.** Uzamsal dikkat haritası (`attention_map`) ve L2-normalize kareli Öklid uzaklığına dayalı Attention KD loss eklendi; MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. Üç temel bilgi aktarımı kaybı (Response E2, Feature E3, Attention E4) ve Feature Adapters hazır ve doğrulanmış durumda; E2–E4 tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -20,7 +20,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Teacher ve Student nasıl kuruluyor, ne döndürüyor? | [Teacher](src/models/teacher.py), [Student](src/models/student.py) |
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
-| Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response loss](src/losses/response_loss.py), [Feature loss](src/losses/feature_loss.py), [Feature Adapters](src/models/adapters.py) |
+| Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Feature Adapters](src/models/adapters.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -204,6 +204,26 @@ MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student
 | Stage 3 ortalama Feature KD loss | 0,994618 |
 | Ortalama Feature KD loss | 0,999829 |
 | Toplam loss | 5,735674 |
+
+## Faz 11 · Attention-Based Knowledge Distillation
+
+1. **Adaptör gerektirmeyen uzamsal dikkat haritası üretildi.** `attention_map()`, bir özellik haritasının kanal ekseni boyunca karelerinin ortalamasını alarak `(batch, C, H, W)` tensörünü `(batch, H×W)` uzamsal vektörüne indirgiyor ve L2-normalize ediyor. Kanal boyutu ortadan kalktığı için Teacher ve Student haritaları Feature Adapter kullanmadan doğrudan karşılaştırılabiliyor (`stage2` için `64`, `stage3` için `16` uzamsal konum). [Attention loss](src/losses/attention_loss.py)
+2. **Uzamsal odak farkı her görüntü için ayrı hesaplandı.** `attention_loss()`, L2-normalize edilmiş Student ve Teacher dikkat haritaları arasındaki kareli Öklid uzaklığını (`||Â_s - Â_t||₂²`) hesaplayıp `stage2` ve `stage3` üzerinden ortalayarak `(batch,)` döndürüyor. Fonksiyon istenen aşama alt kümesinin (`stages`) seçilmesine izin veriyor ve Teacher özelliklerini gradyan grafiğinden ayırıyor (`detach`).
+3. **Gerçek etiket ve dikkat aktarımı birleştirildi.** E4 ayarları (`stage2`, `stage3`, `lambda_kd=1.0`) yapılandırma dosyasında tanımlı; toplam kayıp `Cross-Entropy + lambda_kd × ortalama Attention KD`. E4 tam eğitimi henüz çalıştırılmadı. [E4 ayarları](configs/attention.yaml)
+
+### Doğrulama
+
+Otomatik testler `attention_map()` çıktı boyutlarını, L2 birim normunu, işaret/ölçek ve kanal tekrarı değişmezliğini, farklı kanal sayılarındaki analitik kareli L2 uzaklığını, adaptörsüz özdeş uzamsal dikkatte sıfır kaybı, tek aşama seçimini, gradyanın yalnızca Student’a akmasını ve geçersiz boyut hatalarını kontrol etti. **Toplam 27 test geçti.** [Attention loss testleri](tests/test_attention_loss.py)
+
+MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Student, E4 ayarlarıyla aynı 32 CIFAR-100 eğitim görüntüsüyle (adaptör kullanmadan) çalıştırıldı. Her iki modelde dikkat haritaları `stage2` için `(32, 64)`, `stage3` için `(32, 16)` boyutunda üretildi ve Attention KD kaybı `(32,)` döndürdü. Tek AdamW adımında Student (`262` kayan noktalı tensör) güncellenirken Teacher ağırlıkları sabit kaldı (`grad=None`, ayrılan MPS belleği `122,73 MB`). Aşağıdaki değerler bu tek batch’in ileri geçiş kontrolünden alındı.
+
+| Ölçüm | Değer |
+| --- | ---: |
+| Cross-Entropy | 4,735845 |
+| Stage 2 ortalama Attention KD loss | 0,345338 |
+| Stage 3 ortalama Attention KD loss | 0,276790 |
+| Ortalama Attention KD loss | 0,311064 |
+| Toplam loss | 5,046909 |
 
 ## Kurulan akışı kendi ortamında kontrol et
 
