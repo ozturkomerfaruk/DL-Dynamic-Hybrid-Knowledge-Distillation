@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 15 tamamlandı.** Tüm E0–E6 deneylerini tek komutla çalıştıran kök dizin eğitim arayüzü [train.py](train.py) eklendi; YAML yapılandırmaları, CLI bayrakları, atomik en iyi checkpoint kaydı, kesintiden devam (`--resume`) ve yeniden yükleme doğrulaması 61 otomatik test ve Apple MPS üzerinde gerçek CIFAR-100 CLI koşusuyla doğrulandı. E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 16 tamamlandı.** Yedi yöntemin tamamı (E0–E6) için matematiksel/mimari smoke testleri ve Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle 2 epoch’luk uçtan uca smoke koşuları (ayrıca `batch_size=16` kontrolü) uyarı vermeden tamamlandı; 69 otomatik test geçti. E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -301,3 +301,19 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 Otomatik testler YAML + CLI birleştirmesini, doğrudan CLI bayraklarını, `config.json`/`history.csv`/`last_state.pt` çıktıları ile üzerine yazma korumasını, adaptörlü `--resume` devamını (kosünüs LR sürekliliği dahil) ve aynı seed’de `baseline` ile `hybrid_dynamic` Student başlangıç ağırlıklarının özdeşliğini doğruladı. **Toplam 61 test uyarı vermeden geçti.** [Runner testleri](tests/test_train_runner.py)
 
 Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü) ve dondurulmuş E0 Teacher ile `python train.py --config configs/hybrid_dynamic.yaml` komutu geçici bir dizine 1 epoch çalıştırıldı, ardından `--epochs 2 --resume` ile 2. epoch’a devam ettirildi. İki aşamada da en iyi checkpoint yeniden yüklenerek doğrulandı (`Epoch 1`: eğitim kaybı `45,8827`, doğrulama CE `4,6128`, `lr=0,001000`; `Epoch 2`: eğitim kaybı `44,3394`, doğrulama CE `4,6332`, doğrulama doğruluğu `%1,56`, `lr=0,000500`). E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı.
+
+## Faz 16 · İlk Denemeler ve Smoke Test
+
+1. **Rehberdeki 10 smoke kontrolü otomatik test paketine bağlandı.** İleri geçişin tamamlanması, Teacher ve Student logit boyutlarının `(B, 100)` eşleşmesi, `FeatureAdapters` çıktı boyutları (`stage2` ve `stage3`), özdeş logitlerde Response loss’un sıfıra yaklaşması, sonlu kayıp değerleri, Student ve adaptör parametrelerinin güncellenip Teacher gradyanlarının `None` kalması, Attention loss hesabı, dinamik ağırlıkların toplamının `1` olması, en iyi checkpoint kaydı ve doğrulama döngüsü [tests/test_smoke.py](tests/test_smoke.py) içinde doğrulandı. **Toplam 69 otomatik test uyarı vermeden (`-W error`) geçti.**
+2. **Yedi yöntemin tamamı Apple MPS üzerinde 2 epoch gerçek CIFAR-100 smoke koşusuyla doğrulandı.** Dondurulmuş E0 Teacher ve ilgili `configs/*.yaml` dosyalarıyla her yöntem `256` eğitim + `128` doğrulama görüntüsü (`batch_size=32`, `2` epoch) üzerinden geçici bir dizine çalıştırıldı; ek olarak en ağır yöntem olan `hybrid_dynamic` için `batch_size=16` (`128` train / `64` val) koşusu da doğrulandı. Tüm 8 koşuda eğitim kaybı 1. epoch’tan 2. epoch’a düştü, `NaN`/`Inf` oluşmadı ve kaydedilen en iyi checkpoint yeniden yüklenerek doğrulama metriklerini birebir üretti.
+
+| Yöntem | Batch boyutu | Epoch 1 kayıp | Epoch 2 kayıp | En iyi val CE | Epoch 2 süresi |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `teacher` (sıfırdan) | 32 | 5,0419 | 4,3836 | 4,6189 | 0,57 s |
+| `baseline` | 32 | 4,8977 | 4,4702 | 4,6302 | 0,39 s |
+| `response` | 32 | 55,4218 | 52,2123 | 4,6470 | 0,48 s |
+| `feature` | 32 | 5,9075 | 5,4626 | 4,6248 | 0,48 s |
+| `attention` | 32 | 5,1918 | 4,7400 | 4,6263 | 0,48 s |
+| `hybrid_fixed` | 32 | 22,1714 | 20,7686 | 4,6376 | 0,48 s |
+| `hybrid_dynamic` | 32 | 45,3490 | 42,6655 | 4,6465 | 0,49 s |
+| `hybrid_dynamic` | 16 | 45,5157 | 42,3326 | 4,6060 | 0,33 s |
