@@ -2,7 +2,7 @@
 
 Bu projenin araştırma sorusu, ResNet34 Teacher modelinin bilgisini CIFAR-100 üzerinde daha küçük bir MobileNetV2 Student modeline aktarırken, Teacher'ın tahmin belirsizliğine göre örnek bazında ağırlıklandırılan hibrit Knowledge Distillation'ın bağımsız ve sabit ağırlıklı yöntemlere göre daha iyi sınıflandırma performansı sağlayıp sağlayamadığıdır.
 
-**Rehberdeki ilerleme:** Faz 0–2 kapsamında problem, deney ve veri tasarımı belirlendi. Kod tarafında **Faz 3 — Geliştirme Ortamı** tamamlandı.
+Faz 0–2 kapsamında problem, deney ve veri tasarımı belirlendi. Geliştirme ortamı kuruldu ve **Faz 4 — CIFAR-100 veri altyapısı** gerçek veriyle doğrulandı.
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -40,6 +40,33 @@ python -m src.utils
 python -m pip check
 ```
 
+## Faz 4 · CIFAR-100 veri altyapısı
+
+- **Veri yükleme.** Resmî CIFAR-100 arşivi Torchvision ile `data/` altına indirildi ve açıldı. [src/dataset.py](src/dataset.py), yükleyicileri her çalıştırmada arşivi yeniden indirmemek için yerel dosyaları kullanıyor. [CIFAR-100 veri kümesi](https://cave.cs.toronto.edu/kriz/cifar.html)
+- **Görüntü ön işleme.** Eğitimde örnek çeşitliliği için rastgele kırpma ve yatay çevirme eklendi. Doğrulama ve test aynı sabit ön işlemeyi kullanıyor. Bütün görüntüler 64×64 boyutuna getirilip tensöre dönüştürülüyor ve Teacher için seçilen ImageNet ağırlıklarıyla uyumlu biçimde normalize ediliyor.
+- **Veri bölme.** Orijinal eğitim kümesi `split_seed=42` ile sınıf oranları korunarak %90 eğitim ve %10 doğrulama olarak bölünüyor. Doğrulamaya ayrı bir veri nesnesi verildiği için eğitimdeki rastgele dönüşümler doğrulamaya uygulanmıyor. CIFAR-100'ün orijinal test bölümü ayrı bir yükleyicide kullanılıyor.
+- **DataLoader ayarları.** Rehberdeki başlangıç bellek ayarları `make_loaders()` varsayılanlarına aktarıldı (`batch_size=32`, `num_workers=0`, `pin_memory=False`). Eğitim örneklerinin sırasını yeniden üretebilmek için karıştırma işlemi veri bölümünden bağımsız bir seed (`seed=42`) ile başlatılıyor. Doğrulama ve test sıralı okunuyor.
+
+### Gerçek veriyle doğrulama
+
+Eğitim ve doğrulama indekslerinin çakışmadığı ve orijinal 50.000 eğitim örneğinin tamamını kapsadığı doğrulandı. Üç bölümün her birinde 100 sınıf bulundu.
+
+| Bölüm | Görüntü sayısı | Sınıf başına görüntü |
+| --- | ---: | ---: |
+| Eğitim | 45.000 | 450 |
+| Doğrulama | 5.000 | 50 |
+| Test | 10.000 | 100 |
+
+Her yükleyicinin ilk batch'i `(32, 3, 64, 64)` biçiminde `float32` görüntü tensörleri ve `(32,)` biçiminde `int64` etiketler döndürdü. Eğitim seed'i `42`'den `123`'e değiştirildiğinde karıştırma sırası değişti ve veri bölümü sabit kaldı. Doğrulama ve test batch'leri tekrar okunduğunda birebir aynı çıktı alındı.
+
+Veri bölümünü ve değerlendirme dönüşümlerini indirme gerektirmeden kontrol eden iki [otomatik test](tests/test_dataset.py) eklendi. İki test de geçti.
+
+```bash
+source .venv/bin/activate
+python -m src.dataset
+python -m pytest -q
+```
+
 ## Geliştirme kaydı
 
-Tamamlanan işleri ve gerekçelerini proje değişiklikleriyle birlikte kayda almak için [AGENTS.md](AGENTS.md) eklendi.
+Tamamlanan işleri ve gerekçelerini proje değişiklikleriyle birlikte kayda almak için [AGENTS.md](AGENTS.md) eklendi. Proje çalışmalarının VS Code üzerinden yürütülmesi ve tamamlanan her fazın doğrulandıktan sonra commit edilip uzak depoya gönderilmesi çalışma kuralı olarak kayda alındı.
