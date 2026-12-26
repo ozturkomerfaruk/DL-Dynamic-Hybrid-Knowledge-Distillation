@@ -1,5 +1,6 @@
-"""Supervised training and validation shared by the CIFAR-100 experiments."""
+"""Training and validation loops shared across supervised and KD CIFAR-100 experiments."""
 
+from collections.abc import Sequence
 import csv
 import math
 from pathlib import Path
@@ -8,7 +9,16 @@ from time import perf_counter
 
 import torch
 from torch import nn
+from torch.nn import functional as F
 from torch.utils.data import DataLoader
+
+from src.losses import TrainingMethod, compute_loss, parse_training_method
+from src.losses.feature_loss import DEFAULT_STAGES
+from src.losses.hybrid_loss import (
+    DEFAULT_FIXED_WEIGHTS,
+    DEFAULT_RESPONSE_MAX,
+    DEFAULT_RESPONSE_MIN,
+)
 
 
 def run_epoch(
@@ -121,3 +131,119 @@ def fit_supervised(
                 break
 
     return best_epoch, best_loss, best_accuracy
+
+
+def train_one_epoch(
+    model: nn.Module,
+    loader: DataLoader,
+    optimizer: torch.optim.Optimizer,
+    device: torch.device,
+    method: str | TrainingMethod,
+    teacher: nn.Module | None = None,
+    adapters: nn.Module | None = None,
+    temperature: float = 4.0,
+    lambda_kd: float = 1.0,
+    *,
+    stages: Sequence[str] = DEFAULT_STAGES,
+    fixed_weights: tuple[float, float, float] = DEFAULT_FIXED_WEIGHTS,
+    response_min: float = DEFAULT_RESPONSE_MIN,
+    response_max: float = DEFAULT_RESPONSE_MAX,
+    log_interval: int | None = None,
+) -> dict[str, float]:
+    """Run one unified training epoch for any E0-E6 method and return loss and accuracy."""
+    training_method = parse_training_method(method)
+    if training_method.uses_teacher and teacher is None:
+        raise ValueError(f"method '{training_method.value}' requires a teacher model")
+    if training_method.uses_adapters and adapters is None:
+        raise ValueError(f"method '{training_method.value}' requires feature adapters")
+
+    model.train()
+    if teacher is not None:
+        teacher.eval()
+    if adapters is not None:
+        adapters.train()
+
+    loss_sum = torch.zeros((), device=device)
+    correct = torch.zeros((), dtype=torch.int32, device=device)
+    examples = 0
+
+    for step, (images, labels) in enumerate(loader, start=1):
+        images = images.to(device)
+        labels = labels.to(device)
+        optimizer.zero_grad(set_to_none=True)
+
+        teacher_logits = None
+        teacher_features = None
+        if training_method.uses_teacher and teacher is not None:
+            with torch.no_grad():
+                teacher_logits, teacher_features = teacher(images)
+
+        student_logits, student_features = model(images)
+        loss = compute_loss(
+            method=training_method,
+            student_logits=student_logits,
+            labels=labels,
+            student_features=student_features,
+            teacher_logits=teacher_logits,
+            teacher_features=teacher_features,
+            adapters=adapters,
+            temperature=temperature,
+            lambda_kd=lambda_kd,
+            stages=stages,
+            fixed_weights=fixed_weights,
+            response_min=response_min,
+            response_max=response_max,
+        )
+        loss.backward()
+        optimizer.step()
+
+        batch_size = labels.numel()
+        loss_sum += loss.detach() * batch_size
+        correct += (student_logits.detach().argmax(dim=1) == labels).sum(dtype=torch.int32)
+        examples += batch_size
+        if log_interval is not None and log_interval > 0 and step % log_interval == 0:
+            print(f"  Batch {step}/{len(loader)} | loss {loss_sum.item() / examples:.4f}", flush=True)
+
+    if examples == 0:
+        raise ValueError("loader must contain at least one example")
+
+    epoch_loss = loss_sum.item() / examples
+    if not math.isfinite(epoch_loss):
+        raise RuntimeError(f"Non-finite training loss for method '{training_method.value}'.")
+
+    return {
+        "loss": epoch_loss,
+        "accuracy": correct.item() / examples,
+    }
+
+
+@torch.no_grad()
+def validate(
+    model: nn.Module,
+    loader: DataLoader,
+    device: torch.device,
+) -> dict[str, float]:
+    """Evaluate a model standalone with Cross-Entropy loss and top-1 accuracy."""
+    model.eval()
+    loss_sum = torch.zeros((), device=device)
+    correct = torch.zeros((), dtype=torch.int32, device=device)
+    examples = 0
+
+    for images, labels in loader:
+        images = images.to(device)
+        labels = labels.to(device)
+        logits, _ = model(images)
+        loss = F.cross_entropy(logits, labels)
+
+        batch_size = labels.numel()
+        loss_sum += loss.detach() * batch_size
+        correct += (logits.detach().argmax(dim=1) == labels).sum(dtype=torch.int32)
+        examples += batch_size
+
+    if examples == 0:
+        raise ValueError("loader must contain at least one example")
+
+    return {
+        "loss": loss_sum.item() / examples,
+        "accuracy": correct.item() / examples,
+    }

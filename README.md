@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 13 tamamlandı.** Normalize Shannon entropisine dayalı Teacher güven skoru (`teacher_confidence`), dinamik ağırlık üretici (`dynamic_weights`) ve örnek bazında adaptif hibrit kayıp (`dynamic_hybrid_loss`) eklendi; MPS üzerinde gerçek CIFAR-100 görüntüleriyle doğrulandı. E2–E6 kayıp modülleri ve Feature Adapters hazır ve doğrulanmış durumda; bu deneylerin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 14 tamamlandı.** Yedi deney yönteminin tamamını tek bir eğitim ve doğrulama hattında birleştiren `TrainingMethod`, `compute_loss()`, `train_one_epoch()` ve `validate()` eklendi; 56 otomatik test ve MPS üzerinde 7 yöntemli gerçek CIFAR-100 alt küme koşusuyla doğrulandı. E2–E6 tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -21,6 +21,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
+| Yedi yöntem tek eğitim ve doğrulama hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -267,3 +268,24 @@ E0 Teacher eğitim kümesinde `%98,60` doğruluğa ulaştığı için ilk 32 eğ
 | Attention KD (`w_A·L_A`) | 0,031210 | 0,4985 |
 | Birleşik dinamik KD | 38,898308 | — |
 | **Toplam loss** | **43,634155** | — |
+
+## Faz 14 · Unified Training Pipeline
+
+1. **Yedi deney yöntemi ortak bir enum ve loss dispatcher altında toplandı.** `TrainingMethod` (`teacher`, `baseline`, `response`, `feature`, `attention`, `hybrid_fixed`, `hybrid_dynamic`) her yöntemin dondurulmuş Teacher (`uses_teacher`) ve kanal adaptörü (`uses_adapters`) ihtiyacını açıkça tanımlıyor. `compute_loss()`, seçilen yönteme göre ilgili kaybı tek bir noktadan hesaplıyor; özel aşama seçimi (`stages`), sabit ağırlık üçlüsü (`fixed_weights`) ve dinamik aralık (`response_min`, `response_max`) parametrelerini destekliyor. [Loss dispatcher](src/losses/__init__.py)
+2. **Ortak eğitim ve doğrulama döngüsü kuruldu.** `train_one_epoch()`, yedi yöntemin tamamını tek bir eğitim döngüsüyle çalıştırıyor; KD yöntemlerinde Teacher’ı `eval()` modunda ve `torch.no_grad()` içinde çalıştırıp adaptörleri `train()` moduna alıyor, kayıp ve doğruluğu örnek sayısıyla ağırlıklandırarak döndürüyor ve sonlu olmayan (`NaN`/`Inf`) kayıplarda hata veriyor. `validate()`, tüm modelleri bağımsız biçimde `eval()` ve `torch.no_grad()` altında ortak Cross-Entropy kaybı ve top-1 doğrulukla ölçüyor. Mevcut E0/E1 denetimli yardımcıları (`run_epoch`, `save_checkpoint`, `fit_supervised`) korundu. [Ortak trainer](src/trainer.py)
+
+### Doğrulama
+
+Otomatik testler `TrainingMethod` özelliklerini, `compute_loss()`’un yedi yöntem için doğrudan hesaplanan değerlerle eşleşmesini, eksik bağımlılık ve bilinmeyen yöntem hatalarını, `train_one_epoch()`’un tüm yedi yöntemde model ve adaptör ağırlıklarını güncelleyip Teacher’ı `eval()` modunda sabit tutmasını ve `validate()`’in eşit olmayan son batch’lerde örnek ağırlıklı Cross-Entropy hesaplamasını doğruladı. **Toplam 56 test geçti.** [Trainer testleri](tests/test_trainer.py)
+
+Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü, batch boyutu `32`) ve dondurulmuş E0 Teacher ile yedi yöntemin tamamı `train_one_epoch()` + `validate()` üzerinden 1 epoch çalıştırıldı. Her yöntemde eğitilen modelin tüm parametre tensörleri (ResNet34 için `110/110`, MobileNetV2 için `158/158`) ve ilgili yöntemlerde iki adaptör tensörü güncellenirken E0 Teacher ağırlıkları sabit kaldı (`grad=None`).
+
+| Yöntem | Eğitim kaybı (2 batch) | Doğrulama CE (2 batch) | Güncellenen tensörler |
+| --- | ---: | ---: | --- |
+| `teacher` | 4,9800 | 5,7618 | 110/110 model |
+| `baseline` | 4,7753 | 4,6101 | 158/158 model |
+| `response` | 56,6539 | 4,6100 | 158/158 model |
+| `feature` | 5,7935 | 4,6113 | 158/158 model + 2 adaptör |
+| `attention` | 5,0521 | 4,6101 | 158/158 model |
+| `hybrid_fixed` | 21,6992 | 4,6115 | 158/158 model + 2 adaptör |
+| `hybrid_dynamic` | 44,4188 | 4,6119 | 158/158 model + 2 adaptör |
