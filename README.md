@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 14 tamamlandı.** Yedi deney yönteminin tamamını tek bir eğitim ve doğrulama hattında birleştiren `TrainingMethod`, `compute_loss()`, `train_one_epoch()` ve `validate()` eklendi; 56 otomatik test ve MPS üzerinde 7 yöntemli gerçek CIFAR-100 alt küme koşusuyla doğrulandı. E2–E6 tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 15 tamamlandı.** Tüm E0–E6 deneylerini tek komutla çalıştıran kök dizin eğitim arayüzü [train.py](train.py) eklendi; YAML yapılandırmaları, CLI bayrakları, atomik en iyi checkpoint kaydı, kesintiden devam (`--resume`) ve yeniden yükleme doğrulaması 61 otomatik test ve Apple MPS üzerinde gerçek CIFAR-100 CLI koşusuyla doğrulandı. E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -21,7 +21,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
-| Yedi yöntem tek eğitim ve doğrulama hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py) |
+| Yedi yöntem tek eğitim ve doğrulama hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -289,3 +289,15 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | `attention` | 5,0521 | 4,6101 | 158/158 model |
 | `hybrid_fixed` | 21,6992 | 4,6115 | 158/158 model + 2 adaptör |
 | `hybrid_dynamic` | 44,4188 | 4,6119 | 158/158 model + 2 adaptör |
+
+## Faz 15 · Experiment Runner
+
+1. **Tek CLI arayüzüyle tüm deney yöntemleri birleştirildi.** Kök dizindeki [train.py](train.py), hem doğrudan rehber komutlarını (`--method`, `--run`, `--seed`, `--temperature`, `--lambda-kd`) hem de `configs/*.yaml` dosyalarını (`--config`) destekliyor; CLI bayrakları YAML varsayılanlarını ezebiliyor. Aşama seçimi (`--stages`), sabit ağırlıklar (`--fixed-weights`), dinamik sınırlar (`--response-min`, `--response-max`), erken durdurma (`--patience`) ve alt küme sınırlama (`--max-train-samples`, `--max-val-samples`) destekleniyor.
+2. **Adil başlangıç koşulları ve kesintiden devam sağlandı.** `StudentModel`, `FeatureAdapters` kurulmadan önce sabit seed ile başlatılıyor ve eğitim döngüsünden hemen önce RNG yeniden başlatılıyor; böylece adaptörlü ve adaptörsüz tüm Student yöntemleri aynı seed’de özdeş başlangıç ağırlıklarıyla başlıyor. En iyi doğrulama doğruluğundaki model ağırlıkları `checkpoints/<run>.pth` dosyasına, epoch ölçümleri `experiments/<run>/history.csv` ve ayarlar `experiments/<run>/config.json` dosyasına atomik olarak yazılıyor. Kesintiye uğrayan eğitimlerin devam ettirilebilmesi için model, adaptör, optimizer, scheduler ve geçmiş durumu `experiments/<run>/last_state.pt` dosyasında tutuluyor (`--resume`). Mevcut bir koşunun yanlışlıkla ezilmesi varsayılan olarak engelleniyor.
+3. **Koşu sonunda en iyi checkpoint yeniden doğrulanıyor.** Eğitim tamamlandığında `checkpoints/<run>.pth` temiz bir modele yüklenip doğrulama kümesinde yeniden ölçülüyor ve kaydedilen en iyi doğrulama kaybı ile doğruluğunu birebir ürettiği kontrol ediliyor.
+
+### Doğrulama
+
+Otomatik testler YAML + CLI birleştirmesini, doğrudan CLI bayraklarını, `config.json`/`history.csv`/`last_state.pt` çıktıları ile üzerine yazma korumasını, adaptörlü `--resume` devamını (kosünüs LR sürekliliği dahil) ve aynı seed’de `baseline` ile `hybrid_dynamic` Student başlangıç ağırlıklarının özdeşliğini doğruladı. **Toplam 61 test uyarı vermeden geçti.** [Runner testleri](tests/test_train_runner.py)
+
+Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü) ve dondurulmuş E0 Teacher ile `python train.py --config configs/hybrid_dynamic.yaml` komutu geçici bir dizine 1 epoch çalıştırıldı, ardından `--epochs 2 --resume` ile 2. epoch’a devam ettirildi. İki aşamada da en iyi checkpoint yeniden yüklenerek doğrulandı (`Epoch 1`: eğitim kaybı `45,8827`, doğrulama CE `4,6128`, `lr=0,001000`; `Epoch 2`: eğitim kaybı `44,3394`, doğrulama CE `4,6332`, doğrulama doğruluğu `%1,56`, `lr=0,000500`). E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı.
