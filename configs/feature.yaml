@@ -19,7 +19,7 @@ distillation:
   stages:
     - stage2
     - stage3
-  lambda_kd: 1.0
+  lambda_kd: 2.0
 training:
   seed: 42
   epochs: 30

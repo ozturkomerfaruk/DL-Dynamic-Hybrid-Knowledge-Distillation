@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 16 tamamlandı; Faz 17 HPO altyapısı eklendi.** Yedi yöntemin tamamı (E0–E6) 2 epoch’luk gerçek CIFAR-100 Apple MPS smoke testlerinden uyarı vermeden geçti ve 5 adımlı sıralı hiperparametre arama aracı [hpo.py](hpo.py) doğrulandı; 72 otomatik test geçti. Faz 17 HPO arama koşuları ve E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 17 hiperparametre araması (18 deneme × 10 epoch) tamamlandı; kazanan ayarlarla 30 epoch tam doğrulama eğitimleri başlatılıyor.** Yalnızca doğrulama kümesi üzerinde yürütülen 5 adımlı HPO sonucunda `lr=0.001`, Response (`T=4, λ=1.0`), Feature (`λ=2.0`, 10 epoch’ta **%43,72**), Attention (`λ=1.0`, **%42,92**), Fixed Hybrid (`λ=1.0`, **%41,84**) ve Dynamic Hybrid (`r=[0.1, 0.7]`, **%41,38**) seçildi; `configs/feature.yaml` ve `configs/hybrid_dynamic.yaml` güncellendi. CIFAR-100 doğrulama kümesinde 30 epoch’luk mevcut koşularda ResNet34 Teacher %75,92, MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -318,18 +318,32 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | `hybrid_dynamic` | 32 | 45,3490 | 42,6655 | 4,6465 | 0,49 s |
 | `hybrid_dynamic` | 16 | 45,5157 | 42,3326 | 4,6060 | 0,33 s |
 
-## Faz 17 · Hiperparametre Optimizasyonu (Alt Adım: Arama Altyapısı)
+## Faz 17 · Hiperparametre Optimizasyonu (Alt Adım: 10 Epoch Tarama Tamamlandı)
 
-1. **Beş adımlı sıralı arama aracı eklendi.** [hpo.py](hpo.py), rehberdeki kontrollü optimizasyon sırasını tek komutla ve yalnızca doğrulama kümesi üzerinde yürütüyor (test kümesine dokunulmaz):
-   - Adım 1: Baseline Student öğrenme oranı (`0.001`, `0.0003`) — 2 deneme.
-   - Adım 2: Response KD sıcaklık ve ağırlık araması (`T=2, λ=0.5`; `T=4, λ=1.0`; `T=6, λ=0.25`; `T=8, λ=2.0`) — 4 deneme.
-   - Adım 3: Feature KD ve Attention KD ağırlık araması (`λ ∈ {0.5, 1.0, 2.0}`) — 6 deneme.
-   - Adım 4: Fixed Hybrid `λ ∈ {0.25, 0.5, 1.0}` — 3 deneme.
-   - Adım 5: Dynamic Hybrid `(response_min, response_max) ∈ {(0.2, 0.8), (0.1, 0.7), (0.3, 0.9)}` — 3 deneme.
-2. **Adımlar arası aktarım, kesintiden devam ve bildirim eklendi.** Her adımın en iyi doğrulama doğruluğunu veren ayarı (eşitlikte daha düşük doğrulama kaybı) otomatik olarak sonraki adımlara aktarılıyor. Her deneme bittiğinde `experiments/hpo/summary.csv` ve `experiments/hpo/best_hyperparams.json` güncelleniyor; aynı komut yeniden çalıştırıldığında tamamlanmış denemeler atlanıyor, yarıda kalan deneme `last_state.pt` üzerinden devam ediyor. Tüm adımlar tamamlandığında macOS masaüstü bildirimi ve sesli uyarı tetikleniyor.
+1. **Beş adımlı sıralı arama aracı kuruldu ve çalıştırıldı.** [hpo.py](hpo.py), rehberdeki kontrollü optimizasyon sırasını tek komutla ve yalnızca doğrulama kümesi (`5.000` görüntü) üzerinde yürüttü (test kümesine hiç dokunulmadı). Tüm 18 deneme (`10` epoch, `seed=42`, `batch_size=32`, Apple MPS) toplam **245,5 dakikada** tamamlandı; her denemenin en iyi checkpoint’i yeniden yüklenerek doğrulandı ve sonuçlar `experiments/hpo/summary.csv` ile `experiments/hpo/best_hyperparams.json` dosyalarına kaydedildi.
+2. **Kazanan hiperparametreler YAML yapılandırmalarına işlendi.** Adım 1’de `lr=0.001` (`%41,26`), `lr=0.0003`’ü (`%35,42`) açık farkla geçti (mevcut 30 epoch E1 baseline zaten `lr=0.001` ile eğitilmişti). Response (`T=4.0, λ=1.0`), Attention (`λ=1.0`) ve Fixed Hybrid (`λ=1.0`) mevcut YAML varsayılanlarını korudu. Feature KD için `λ=2.0` (`%43,72`, 18 deneme arasında en yüksek 10 epoch doğruluğu ve en düşük doğrulama CE `2,0812`) seçilerek [feature.yaml](configs/feature.yaml) güncellendi. Dynamic Hybrid için `response_min=0.1, response_max=0.7` (`%41,38`) seçilerek [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) güncellendi.
 
-### Doğrulama
+### 10 Epoch HPO Doğrulama Sonuçları (`seed=42`, `5.000` doğrulama görüntüsü)
 
-Otomatik testler arama uzayının rehberle uyumunu, adım kazananlarının sonraki adımlara aktarılmasını, eşitlik kırma kuralını, özet dosyalarının yazılmasını ve tamamlanmış denemelerin atlanmasını kontrol etti. **Toplam 72 test uyarı vermeden (`-W error`) geçti.** [HPO testleri](tests/test_hpo.py)
+| Adım | Deneme | Yöntem | Ayar | En iyi val CE | En iyi val acc | Süre |
+| ---: | --- | --- | --- | ---: | ---: | ---: |
+| 1 | `step1_baseline_lr1e-3` | `baseline` | `lr=0.001` | 2,1849 | **%41,26** | 12,3 dk |
+| 1 | `step1_baseline_lr3e-4` | `baseline` | `lr=0.0003` | 2,5160 | %35,42 | 11,4 dk |
+| 2 | `step2_response_T2_l0.5` | `response` | `T=2, λ=0.5` | 2,4294 | %40,58 | 13,9 dk |
+| 2 | `step2_response_T4_l1.0` | `response` | `T=4, λ=1.0` | 3,3843 | **%40,72** | 13,4 dk |
+| 2 | `step2_response_T6_l0.25` | `response` | `T=6, λ=0.25` | 3,0556 | %39,76 | 14,0 dk |
+| 2 | `step2_response_T8_l2.0` | `response` | `T=8, λ=2.0` | 4,5933 | %38,14 | 15,0 dk |
+| 3 | `step3_feature_l0.5` | `feature` | `λ=0.5` | 2,1581 | %41,74 | 15,3 dk |
+| 3 | `step3_feature_l1.0` | `feature` | `λ=1.0` | 2,1543 | %41,46 | 15,2 dk |
+| 3 | `step3_feature_l2.0` | `feature` | `λ=2.0` | 2,0812 | **%43,72** | 14,6 dk |
+| 3 | `step3_attention_l0.5` | `attention` | `λ=0.5` | 2,1906 | %41,36 | 14,0 dk |
+| 3 | `step3_attention_l1.0` | `attention` | `λ=1.0` | 2,1554 | **%42,92** | 13,0 dk |
+| 3 | `step3_attention_l2.0` | `attention` | `λ=2.0` | 2,1232 | %42,24 | 13,0 dk |
+| 4 | `step4_hybrid_fixed_l0.25` | `hybrid_fixed` | `T=4, λ=0.25` | 2,4736 | %39,86 | 13,2 dk |
+| 4 | `step4_hybrid_fixed_l0.5` | `hybrid_fixed` | `T=4, λ=0.5` | 2,6651 | %40,62 | 13,2 dk |
+| 4 | `step4_hybrid_fixed_l1.0` | `hybrid_fixed` | `T=4, λ=1.0` | 2,9355 | **%41,84** | 13,2 dk |
+| 5 | `step5_hybrid_dynamic_r0.2_0.8` | `hybrid_dynamic` | `T=4, λ=1.0, r=[0.2,0.8]` | 3,3353 | %40,52 | 13,4 dk |
+| 5 | `step5_hybrid_dynamic_r0.1_0.7` | `hybrid_dynamic` | `T=4, λ=1.0, r=[0.1,0.7]` | 3,2781 | **%41,38** | 14,1 dk |
+| 5 | `step5_hybrid_dynamic_r0.3_0.9` | `hybrid_dynamic` | `T=4, λ=1.0, r=[0.3,0.9]` | 3,4566 | %40,14 | 13,3 dk |
 
-Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (`64` eğitim + `64` doğrulama, `1` epoch) `hpo.py --steps 1 2` geçici dizinde çalıştırıldı; Adım 1 seçiminin Adım 2’deki 4 denemeye aktarıldığı, her checkpoint’in yeniden doğrulandığı ve `summary.csv` ile `best_hyperparams.json` dosyalarının üretildiği doğrulandı. Tam 10 epoch’luk HPO koşuları henüz çalıştırılmadı.
+Otomatik testler HPO arama uzayını, adım kazananlarının aktarımını, özet kayıtlarını ve atlama/devam mantığını doğruladı (**72 test uyarı vermeden geçti**). [HPO testleri](tests/test_hpo.py) Kazanan ayarlarla E2–E6 tam 30 epoch doğrulama eğitimleri henüz tamamlanmadı.

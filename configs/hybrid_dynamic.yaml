@@ -22,8 +22,8 @@ distillation:
     - stage2
     - stage3
   dynamic_weights:
-    response_min: 0.2
-    response_max: 0.8
+    response_min: 0.1
+    response_max: 0.7
 training:
   seed: 42
   epochs: 30
