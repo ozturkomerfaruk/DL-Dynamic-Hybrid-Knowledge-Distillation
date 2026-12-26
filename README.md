@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 9 tamamlandı.** Response KD loss eklendi ve MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 10 tamamlandı.** Feature Adapter (1×1 konvolüsyon) ve Cosine Similarity tabanlı Feature KD loss eklendi; MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. Response KD (E2) ve Feature KD (E3) kayıp modülleri hazır ve doğrulanmış durumda; bu iki yöntemin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -20,6 +20,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Teacher ve Student nasıl kuruluyor, ne döndürüyor? | [Teacher](src/models/teacher.py), [Student](src/models/student.py) |
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
+| Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response loss](src/losses/response_loss.py), [Feature loss](src/losses/feature_loss.py), [Feature Adapters](src/models/adapters.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -183,6 +184,26 @@ MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Stude
 | Cross-Entropy | 4,735845 |
 | Ortalama Response KD loss | 48,484299 |
 | Toplam loss | 53,220142 |
+
+## Faz 10 · Feature-Based Knowledge Distillation
+
+1. **Kanal farkı 1×1 konvolüsyon adaptörleriyle çözüldü.** Teacher ve Student `stage2` (8×8) ile `stage3` (4×4) ara katmanlarında aynı uzamsal boyutu üretse de kanal sayıları farklı (`32 → 128` ve `96 → 256`). `FeatureAdapters`, `bias=False` 1×1 konvolüsyonlarla uzamsal boyutu koruyarak Student kanallarını Teacher kanallarına projekte ediyor (toplam **28.672 parametre**). Adaptörler yalnızca eğitim sırasında Student ile birlikte güncelleniyor; çıkarım (inference) aşamasında kullanılmıyor. [Feature Adapters](src/models/adapters.py)
+2. **Ara katman uzaklığı her görüntü için Cosine Similarity ile hesaplandı.** Farklı mimarilerin ürettiği özellik haritalarının mutlak büyüklükleri yerine yönsel benzerliğini ölçmek için her uzamsal konumda kanal ekseninde `1 - cosine_similarity` hesaplanıyor ve uzamsal eksenlerde ortalanıyor. `feature_loss()`, `stage2` ve `stage3` uzaklıklarının ortalamasını alarak `(batch,)` biçiminde görüntü başına kayıp döndürüyor ve istenen aşama alt kümesinin (`stages`) seçilmesine izin veriyor. Teacher özellikleri gradyan grafiğinden ayrıldığı için kayıp yalnızca Student ve adaptörlere geri yayılıyor. [Feature loss](src/losses/feature_loss.py)
+3. **Gerçek etiket ve ara katman kaybı birleştirildi.** E3 ayarları (`stage2`, `stage3`, `lambda_kd=1.0`) yapılandırma dosyasında tanımlı; toplam kayıp `Cross-Entropy + lambda_kd × ortalama Feature KD`. E3 tam eğitimi henüz çalıştırılmadı. [E3 ayarları](configs/feature.yaml)
+
+### Doğrulama
+
+Otomatik testler adaptör projeksiyon boyutlarını, `bias=False` yapısını ve parametre sayısını (`28.672`), iki aşamalı analitik kosinüs uzaklığını, pozitif ölçek değişmezliğini, tek aşama seçimini, gradyanın yalnızca Student ve adaptörlere akmasını (Teacher gradyanının `None` kalmasını) ve geçersiz yapılandırma/boyut hatalarını kontrol etti. **Toplam 21 test geçti.** [Feature loss testleri](tests/test_feature_loss.py)
+
+MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student ve `FeatureAdapters`, E3 ayarlarıyla aynı 32 CIFAR-100 eğitim görüntüsüyle çalıştırıldı. Projeksiyon sonrası `stage2` `(32, 128, 8, 8)` ve `stage3` `(32, 256, 4, 4)` boyutlarıyla Teacher ile eşleşti; Feature KD kaybı `(32,)` döndürdü. Student ve adaptör parametrelerini birlikte içeren tek AdamW adımında Student (`262` kayan noktalı tensör) ve iki adaptör ağırlık tensörü güncellenirken Teacher ağırlıkları sabit kaldı (`grad=None`, ayrılan MPS belleği `127,63 MB`). Aşağıdaki değerler bu tek batch’in ileri geçiş kontrolünden alındı.
+
+| Ölçüm | Değer |
+| --- | ---: |
+| Cross-Entropy | 4,735845 |
+| Stage 2 ortalama Feature KD loss | 1,005040 |
+| Stage 3 ortalama Feature KD loss | 0,994618 |
+| Ortalama Feature KD loss | 0,999829 |
+| Toplam loss | 5,735674 |
 
 ## Kurulan akışı kendi ortamında kontrol et
 
