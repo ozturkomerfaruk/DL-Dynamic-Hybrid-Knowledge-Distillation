@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 12 tamamlandı.** Sabit ağırlıklı hibrit kayıp (`fixed_hybrid_loss`) eklendi ve Response, Feature, Attention bileşenleriyle birlikte MPS üzerinde gerçek bir CIFAR-100 batch’iyle doğrulandı. E2–E5 kayıp modülleri ve Feature Adapters hazır ve doğrulanmış durumda; bu deneylerin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
+**Faz 13 tamamlandı.** Normalize Shannon entropisine dayalı Teacher güven skoru (`teacher_confidence`), dinamik ağırlık üretici (`dynamic_weights`) ve örnek bazında adaptif hibrit kayıp (`dynamic_hybrid_loss`) eklendi; MPS üzerinde gerçek CIFAR-100 görüntüleriyle doğrulandı. E2–E6 kayıp modülleri ve Feature Adapters hazır ve doğrulanmış durumda; bu deneylerin tam eğitimleri henüz çalıştırılmadı. CIFAR-100 doğrulama kümesinde ResNet34 Teacher %75,92, yalnızca gerçek etiketlerle eğitilen MobileNetV2 baseline %54,96 top-1 doğruluğa ulaştı. Her iki skor da kaydedilen en iyi checkpoint yeniden yüklenerek doğrulandı.
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -244,3 +244,26 @@ MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student
 | Attention KD (`L_A`) | 0,311064 | 0,103688 | 1,6565 |
 | Birleşik KD (`w·L`) | — | 16,598396 | — |
 | **Toplam loss (`L_H`)** | — | **21,334242** | — |
+
+## Faz 13 · Dynamic Hybrid Knowledge Distillation
+
+1. **Teacher kesinliği normalize Shannon entropisiyle ölçüldü.** `teacher_confidence()`, `teacher_logits.detach()` üzerine normal Softmax (`T=1`) uygulayarak `H_n = H(p_t) / log(C)` ve `c = 1 - H_n` güven skorunu `[0, 1]` aralığında her görüntü için ayrı hesaplıyor. [Hybrid loss](src/losses/hybrid_loss.py)
+2. **Görüntü başına adaptif ağırlıklar üretildi.** `dynamic_weights()`, güven skorunu `w_R(c) = response_min + (response_max - response_min)·c` ve `w_F(c) = w_A(c) = (1 - w_R(c)) / 2` ile toplamı `1` olan üç ağırlığa dönüştürüyor. E6 varsayılan aralığı `[0.2, 0.8]` (`w_R = 0.2 + 0.6c`); fonksiyon farklı `response_min` ve `response_max` sınırlarını da doğrulayarak destekliyor. [E6 ayarları](configs/hybrid_dynamic.yaml)
+3. **Örnek bazında ağırlıklı hibrit kayıp kuruldu.** `dynamic_hybrid_loss()`, her görüntü için `L_i = L_CE,i + lambda_kd × (w_R,i·L_R,i + w_F,i·L_F,i + w_A,i·L_A,i)` hesaplayıp batch ortalamasını döndürüyor. Teacher logitleri güven hesabında da gradyan grafiğinden ayrılıyor (`detach`). E6 tam eğitimi henüz çalıştırılmadı.
+
+### Doğrulama
+
+Otomatik testler normalize Shannon entropisi hesabını, uç tek-sınıflı logitlerde `NaN` üretmeden `c=1` ve tekdüze dağılımda `c=0` elde edilmesini, `w_R + w_F + w_A = 1` ve ağırlık sınırlarını (varsayılan ve özel aralıklarla), iki farklı görüntüye farklı katsayı uygulanmasını, gradyanın yalnızca Student ve adaptörlere akmasını ve geçersiz giriş hatalarını kontrol etti. **Toplam 44 test geçti.** [Hybrid loss testleri](tests/test_hybrid_loss.py)
+
+MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student ve `FeatureAdapters`, E6 ayarlarıyla aynı 32 CIFAR-100 eğitim görüntüsüyle çalıştırıldı. Tüm görüntülerde `w_R + w_F + w_A = 1` sağlandı. Tek AdamW adımında Student’ın tüm `158` eğitilebilir parametre tensörü ve iki adaptör ağırlığı güncellenirken Teacher sabit kaldı (`grad=None`, ayrılan MPS belleği `123,12 MB`).
+
+E0 Teacher eğitim kümesinde `%98,60` doğruluğa ulaştığı için ilk 32 eğitim görüntüsünde `T=1` güven skoru `0,9878–1,0000` (ortalama `0,9989`), `w_R` `0,7927–0,8000` (ortalama `0,7993`) ve `w_F = w_A` `0,1000–0,1037` (ortalama `0,1003`) aralığında ölçüldü. Ek 640 görüntülük kontrolde ortalama güven eğitimde `0,9945` (`w_R` ortalama `0,7967`), doğrulamada `0,9506` (`w_R` ortalama `0,7704`) çıktı.
+
+| Bileşen | Dinamik ağırlıklı katkı | Student gradyan L2 normu |
+| --- | ---: | ---: |
+| Cross-Entropy (`L_CE`) | 4,735845 | 69,6347 |
+| Response KD (`w_R·L_R`) | 38,766788 | 164,6337 |
+| Feature KD (`w_F·L_F`) | 0,100312 | 0,0910 |
+| Attention KD (`w_A·L_A`) | 0,031210 | 0,4985 |
+| Birleşik dinamik KD | 38,898308 | — |
+| **Toplam loss** | **43,634155** | — |
