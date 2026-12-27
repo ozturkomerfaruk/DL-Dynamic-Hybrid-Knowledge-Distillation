@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 17 tamamlandı.** Yalnızca doğrulama kümesi üzerinde 5 adımlı hiperparametre araması (18 deneme × 10 epoch) tamamlandı ve kazanan ayarlarla E2–E6 modellerinin tamamı `seed=42` ile 30 epoch eğitilip checkpoint yeniden yükleme doğrulamasından geçti (test kümesine dokunulmadı). CIFAR-100 doğrulama kümesinde (5.000 görüntü) 30 epoch sonuçları: ResNet34 Teacher **%75,92**, MobileNetV2 baseline **%54,96**, Response KD **%56,24**, Feature KD **%58,54**, Attention KD **%56,16**, Fixed Hybrid **%55,32** ve Dynamic Hybrid **%55,94**. Tüm 5 bilgi aktarımı yöntemi baseline’ı geçti; en yüksek doğrulama başarımını Feature KD (`λ=2.0`) verdi.
+**Faz 18 tamamlandı.** E1–E6 ana karşılaştırmasına ek olarak 6 kapsamlı ablation deneyi (`seed=42`, `30` epoch, Apple MPS) tamamlanıp doğrulandı (test kümesine hâlâ dokunulmadı). Aşama ablation’ı `stage2 + stage3` (`%58,54`) bileşiminin tek başına `stage2` (`%57,46`) ve `stage3` (`%57,94`) koşularını geçtiğini; ikili kombinasyonlarda `Feature + Attention` (`%56,26`) sonucunun Response içeren ikililerden üstün olduğunu; ortalama sabit ağırlık kontrolünün (`[0,6973, 0,1514, 0,1514]`, `%56,18`) E6 Dynamic Hybrid (`%55,94`) ile benzer/hafif üstün kaldığını gösterdi. **75 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -21,7 +21,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
-| Yedi yöntem tek eğitim, doğrulama ve HPO hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO runner](hpo.py) |
+| Yedi yöntem tek eğitim, doğrulama, HPO ve ablation hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO runner](hpo.py), [Ablation runner](ablation.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -361,3 +361,28 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 - **Doğrulanan gözlemler:** Beş KD yönteminin tamamı baseline’ı geçti. En yüksek doğrulama başarımını (`%58,54`, `+3,58` puan) ve en düşük doğrulama Cross-Entropy kaybını (`1,5532`) Feature KD (`λ=2.0`) verdi. Dynamic Hybrid (`%55,94`), sabit eşit ağırlıklı kontrol modeli Fixed Hybrid’i (`%55,32`) `+0,62` puan geçti; ancak `T=4` Response KL teriminin ölçeği (`~48,5`) hibrit bileşimde baskın kaldığından E5 ve E6 tek başına Feature KD’nin gerisinde kaldı.
 - Tüm checkpoint’ler (`checkpoints/*_seed42.pth`) ve 30 epoch’luk `experiments/*/history.csv` dosyaları yerelde saklanıyor. **72 otomatik test uyarı vermeden (`-W error`) geçti.** [HPO testleri](tests/test_hpo.py)
+
+## Faz 18 · Ablation Study
+
+1. **Kapsamlı ablation çalışma aracı eklendi.** [ablation.py](ablation.py), Faz 17’de tamamlanan ana E1–E6 bileşen matrisinin yanına üç kontrollü ablation grubu ekledi: ikili KD kombinasyonları (`Response + Feature`, `Response + Attention`, `Feature + Attention`), Feature KD ara katman karşılaştırması (`stage2`, `stage3` vs E3 `stage2 + stage3`) ve E6 Dynamic Hybrid’in eğitim kümesindeki gerçek ortalama ağırlıklarını sabit kullanan kontrol modeli. Tüm 6 yeni deney Apple MPS üzerinde `seed=42` ile 30’ar epoch (toplam **237,3 dakika**) çalıştırıldı ve her checkpoint yeniden yüklenerek doğrulandı; sonuçlar `experiments/ablation/summary.csv` ve `experiments/ablation/teacher_mean_weights.json` dosyalarına kaydedildi.
+2. **E0 Teacher’ın tüm eğitim kümesindeki deneysel dinamik ağırlık dağılımı ölçüldü.** Dondurulmuş E0 Teacher’ın 45.000 CIFAR-100 eğitim görüntüsü üzerinde `r=[0.1, 0.7]` ile ürettiği ortalama güven skoru **`0,9954 ± 0,0196`** (`min=0,5991`, `max=1,0000`), buna karşılık gelen ortalama ağırlıklar ise **`w_R=0,6973`, `w_F=0,1514`, `w_A=0,1514`** olarak hesaplandı.
+
+### Genişletilmiş Ablation Doğrulama Sonuçları (`seed=42`, `30` epoch, `5.000` doğrulama görüntüsü)
+
+| Grup | Deney | Yapılandırma | En iyi epoch | Doğrulama CE | Doğrulama acc | Baseline farkı | Süre |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| İkili | `ablation_response_feature_seed42` | `w=(0.5, 0.5, 0.0)`, `T=4, λ=1.0` | 29 | 2,5988 | **%55,60** | +0,64 puan | 41,4 dk |
+| İkili | `ablation_response_attention_seed42` | `w=(0.5, 0.0, 0.5)`, `T=4, λ=1.0` | 30 | 2,6150 | **%55,82** | +0,86 puan | 42,7 dk |
+| İkili | `ablation_feature_attention_seed42` | `w=(0.0, 0.5, 0.5)`, `λ=1.0` | 30 | 1,6007 | **%56,26** | +1,30 puan | 44,0 dk |
+| Aşama | `ablation_feature_stage2_seed42` | Feature KD, yalnızca `stage2`, `λ=2.0` | 30 | 1,5640 | **%57,46** | +2,50 puan | 36,7 dk |
+| Aşama | `ablation_feature_stage3_seed42` | Feature KD, yalnızca `stage3`, `λ=2.0` | 30 | **1,5402** | **%57,94** | +2,98 puan | 36,0 dk |
+| Aşama *(ref)* | `feature_seed42` (E3) | Feature KD, `stage2 + stage3`, `λ=2.0` | 29 | 1,5532 | **%58,54** | **+3,58 puan** | 39,9 dk |
+| Kontrol *(ref)* | `hybrid_fixed_seed42` (E5) | Sabit eşit `w=(0.333, 0.333, 0.333)` | 26 | 2,4351 | **%55,32** | +0,36 puan | 36,2 dk |
+| Kontrol *(ref)* | `hybrid_dynamic_seed42` (E6) | Dinamik `r=[0.1, 0.7]` | 30 | 2,6690 | **%55,94** | +0,98 puan | 36,5 dk |
+| Ortalama kontrol | `ablation_dynamic_mean_fixed_seed42` | Sabit `w=(0.6973, 0.1514, 0.1514)` | 28 | 2,6346 | **%56,18** | +1,22 puan | 36,5 dk |
+
+- **Doğrulanan ablation bulguları:**
+  - **Çok aşamalı temsil aktarımı tamamlayıcı:** `stage3` tek başına `stage2`’den `+0,48` puan daha yüksek doğrulama başarımı verdi; iki aşamanın birlikte kullanıldığı E3 (`%58,54`) her iki tekil aşamayı da geçti (`+1,08` ve `+0,60` puan).
+  - **İkili kombinasyonlarda Response ölçeği belirleyici:** Response içermeyen `Feature + Attention` (`%56,26`, val CE `1,6007`), `Response + Feature` (`%55,60`) ve `Response + Attention` (`%55,82`) ikililerinden hem doğruluk hem kalibrasyon (CE) bakımından üstün kaldı.
+  - **Dinamik ağırlık vs ortalama sabit ağırlık kontrolü:** E6 Dynamic Hybrid’in eğitim kümesindeki ortalama ağırlıklarını sabit kullanan kontrol modeli (`%56,18`, val CE `2,6346`), E6’yı (`%55,94`, val CE `2,6690`) hafifçe geçti. Bu sonuç, eğitimde `%98,60` doğruluğa ulaşmış aşırı güvenli E0 Teacher altında `T=1` entropiye dayalı dinamik ağırlıkların `[0,6973, 0,1514, 0,1514]` çevresinde çok dar bir aralıkta yoğunlaştığını ve E6’nın E5’e (`%55,32`) göre kazancının ağırlık dağılımının ortalamasından kaynaklandığını deneysel olarak gösterdi.
+- **Doğrulama testleri:** Otomatik testler analitik ortalama ağırlık hesabını, 6 ablation tanımının yapılandırmasını ve tamamlanmış koşuların atlanmasını kontrol etti (**toplam 75 test uyarı vermeden geçti**). [Ablation testleri](tests/test_ablation.py)
