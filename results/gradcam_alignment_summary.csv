@@ -1,0 +1,7 @@
+method,label,samples,cosine_mean,cosine_std,pearson_mean,pearson_std
+baseline,Baseline (E1),200,0.481213,0.207100,0.138689,0.283993
+response,Response KD (E2),200,0.460042,0.196903,0.129142,0.259456
+feature,Feature KD (E3),200,0.479761,0.208451,0.151314,0.269900
+attention,Attention KD (E4),200,0.484270,0.222902,0.143270,0.278026
+hybrid_fixed,Fixed Hybrid (E5),200,0.408188,0.253067,0.111255,0.257576
+hybrid_dynamic,Dynamic Hybrid (E6),200,0.376762,0.261620,0.114472,0.256993

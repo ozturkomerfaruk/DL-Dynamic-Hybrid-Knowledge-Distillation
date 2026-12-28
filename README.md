@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 21 tamamlandı — 3-seed nihai test özet tablosu (`Mean ± Std`), `Knowledge Recovery Rate (KRR)` ve 4 karşılaştırma grafiği üretildi.** Tüm 5 KD yöntemi 3-seed CIFAR-100 test ortalamasında baseline’ı (`%56,18 ± 0,14`) geçti: **Feature KD `%58,66 ± 0,32`** (`+2,49` puan, **`KRR %12,57`**, `Top-5 %85,88`, `CE 1,5159`) açık ara en yüksek başarımı verdi; ikinci sırayı adaptörsüz **Attention KD (`%57,10 ± 0,42`, `KRR %4,67`)** ve üçüncü sırayı **Response KD (`%57,08 ± 0,34`, `KRR %4,58`)** aldı. **86 otomatik test geçti.**
+**Faz 22 tamamlandı — Tüm 7 modelde (`E0–E6`, `seed=42`) Grad-CAM açıklanabilirlik karşılaştırması ve 200 tabakalı test görüntüsünde Teacher–Student uzamsal odak hizalaması tamamlandı.** [src/explainability.py](src/explainability.py), rehberdeki 4 örnek kategorisi (`8` test görüntüsü) için `stage2` Grad-CAM ısı haritalarını ([gradcam_comparison.png](results/figures/gradcam_comparison.png)) ve 200 görüntülük uzamsal benzerlik analizini ([gradcam_alignment.png](results/figures/gradcam_alignment.png)) üretti. Teacher’a en yüksek uzamsal odak benzerliğini **Attention KD (`Cosine 0,4843`)** ve **Feature KD (`Pearson 0,1513`)** verdi; hibrit modellerde `stage2` Grad-CAM benzerliği belirgin biçimde düştü (`0,4082` ve `0,3768`). **91 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -25,6 +25,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Test kümesi değerlendirmesi ve sınıflandırma metrikleri nerede? | [Test evaluator](src/evaluator.py), [Test CLI](evaluate.py), [Test sonuçları](results/test_metrics_per_run.csv) |
 | Model verimliliği, sıkıştırma oranı ve çıkarım hızı nerede? | [Verimlilik modülü](src/metrics.py), [Verimlilik tablosu](results/efficiency_metrics.csv) |
 | Nihai 3-seed özet tablosu, KRR ve grafikler nerede? | [Raporlama modülü](src/reporting.py), [Nihai özet CSV](results/final_results_summary.csv), [Grafikler](results/figures) |
+| Grad-CAM açıklanabilirlik ve Teacher–Student odak analizi nerede? | [Grad-CAM modülü](src/explainability.py), [Vaka tablosu](results/gradcam_cases.csv), [Hizalama özeti](results/gradcam_alignment_summary.csv) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -507,3 +508,31 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
   - **Attention KD (`%57,10`, `KRR %4,67`)** hiçbir ek adaptör parametresi kullanmadan **Response KD (`%57,08`, `KRR %4,58`)** ile başa baş Top-1, daha yüksek Top-5 (`%85,16` vs `%84,91`) ve çok daha düşük Test CE (`1,5748` vs `2,6564`) elde etti.
   - **Hibrit yöntemler neden tekil Feature KD’nin gerisinde kaldı?** Hem doğrulama hem test sonuçları aynı yapısal nedeni doğruladı: (1) `T=4` Response KL terimi (`~48,5`) ham ölçekte Feature (`~1,0`) ve Attention (`~0,31`) terimlerini bastırarak Student’ı yüksek test CE bölgesine (`2,32–2,58`) çekti ve Feature teriminin etkin katsayısını `λ=2,0`’dan `~0,15–0,33` düzeyine düşürdü; (2) eğitimde `%98,60` doğruluğa ulaşan E0 Teacher’ın `T=1` entropi güven skoru `0,9954` ortalamasında sıkıştığı için Dynamic Hybrid (`%56,72`, `KRR %2,73`) hem Fixed Hybrid’in (`%56,84`, `KRR %3,37`) hem de deneysel ortalama ağırlıklı sabit kontrolün (`seed=42: %57,37` vs Dynamic `%56,58`) gerisinde kaldı.
 - **Doğrulama testleri:** Otomatik testler `Mean ± Std`, `KRR` hesabını ve uçtan uca CSV/JSON/PNG üretim hattını doğruladı. **Toplam 86 otomatik test uyarı vermeden (`-W error`) geçti.** [Raporlama testleri](tests/test_reporting.py)
+
+## Faz 22 · Explainable AI: Grad-CAM Karşılaştırması
+
+1. **Grad-CAM üretim ve uzamsal benzerlik modülü yazıldı.** [src/explainability.py](src/explainability.py) içindeki `generate_gradcam()`, seçilen hedef sınıfın skoru üzerinden `stage2` özellik haritasına geri yayılım yaparak kanal ağırlıklı ReLU aktivasyon haritasını `64×64` çözünürlüğe çift doğrusal enterpolasyonla büyütüyor ve `[0, 1]` aralığına normalize ediyor.
+2. **Dört rehber kategorisinden 8 CIFAR-100 test görüntüsü tüm 7 modelle (`seed=42`) görselleştirildi.** Aynı hedef sınıf (gerçek etiket) için Teacher (E0), Baseline (E1), Response KD (E2), Feature KD (E3), Attention KD (E4), Fixed Hybrid (E5) ve Dynamic Hybrid (E6) haritaları [gradcam_comparison.png](results/figures/gradcam_comparison.png) ve [gradcam_cases.csv](results/gradcam_cases.csv) dosyalarına kaydedildi:
+   - **Kategori 1 (Tüm modeller doğru):** `#9282 skunk`, `#9556 bicycle` (`bicycle` örneğinde Attention KD, Teacher’ın `stage2` odak haritasıyla `cos=0,78` uyum gösterdi).
+   - **Kategori 2 (Teacher doğru, Baseline yanlış):** `#751 camel` (Baseline/Response/Fixed Hybrid `bottle`, Dynamic Hybrid `pear` tahmin ederken Feature KD ve Attention KD doğru `camel` tahminini geri kazandı), `#303 beetle` (Baseline `bee`, Dynamic Hybrid `cockroach` tahmin ederken Response/Feature/Attention/Fixed Hybrid doğru `beetle` verdi).
+   - **Kategori 3 (Dynamic Hybrid doğru, Baseline yanlış):** `#6440 bottle` (Baseline `can`), `#7232 aquarium_fish` (Baseline `pear`, Fixed Hybrid `orange`).
+   - **Kategori 4 (Dynamic Hybrid yanlış):** `#8170 cup` (Dynamic Hybrid `bowl` tahmin ederken diğer 6 modelin tamamı doğru `cup` verdi; bu örnekte E5 ve E6’nın `stage2` ReLU Grad-CAM haritaları sıfıra çöktü), `#17 wolf` (Teacher/Response/Fixed Hybrid `wolf` tahmin ederken Baseline/Attention/Dynamic Hybrid `mouse`, Feature KD `squirrel` tahmin etti).
+3. **200 tabakalı test görüntüsünde (sınıf başına 2 görüntü) nicel Teacher–Student odak hizalaması ölçüldü.** Her Student modelinin `stage2` Grad-CAM haritası, aynı görüntü ve gerçek sınıf için ResNet34 Teacher’ın `stage2` Grad-CAM haritasıyla Cosine Similarity ve Pearson Korelasyonu üzerinden karşılaştırıldı ([gradcam_alignment_summary.csv](results/gradcam_alignment_summary.csv), [gradcam_alignment.png](results/figures/gradcam_alignment.png)).
+
+### Teacher–Student `stage2` Grad-CAM Uzamsal Hizalama Özeti (`200` test görüntüsü, `seed=42`)
+
+| Deney | Yöntem | Cosine Similarity (`Ort ± Std`) | Pearson Korelasyonu (`Ort ± Std`) |
+| --- | --- | ---: | ---: |
+| E1 | Baseline | 0,4812 ± 0,2071 | 0,1387 ± 0,2840 |
+| E2 | Response KD | 0,4600 ± 0,1969 | 0,1291 ± 0,2595 |
+| E3 | **Feature KD** | 0,4798 ± 0,2085 | **0,1513 ± 0,2699** |
+| E4 | **Attention KD** | **0,4843 ± 0,2229** | 0,1433 ± 0,2780 |
+| E5 | Fixed Hybrid | 0,4082 ± 0,2531 | 0,1113 ± 0,2576 |
+| E6 | Dynamic Hybrid | 0,3768 ± 0,2616 | 0,1145 ± 0,2570 |
+
+![7 Model Grad-CAM Karşılaştırması (4 Kategori, 8 Test Görüntüsü)](results/figures/gradcam_comparison.png)
+
+![200 Test Görüntüsünde Teacher-Student Grad-CAM Hizalaması](results/figures/gradcam_alignment.png)
+
+- **Doğrulanan açıklayıcı gözlemler:** Ara katmanları doğrudan denetleyen **Attention KD (`Cosine 0,4843`)** ve **Feature KD (`Pearson 0,1513`)**, Teacher’ın `stage2` uzamsal odağına en yakın Student temsillerini üretti. Response KL ölçeğinin baskın olduğu **Fixed Hybrid (`0,4082`)** ve **Dynamic Hybrid (`0,3768`)** modellerinde `stage2` uzamsal odak benzerliği düşerken görüntü-arası varyans arttı (bazı örneklerde pozitif `stage2` ReLU Grad-CAM sinyali tamamen söndü). Rehberde belirtildiği üzere Grad-CAM benzerliği karar mekanizmalarının özdeşliğini kanıtlamaz; sınıflandırma metriklerini destekleyen açıklayıcı analiz olarak yorumlanmalıdır.
+- **Doğrulama testleri:** Otomatik testler Teacher ve Student için `(64, 64)` sonlu `[0, 1]` Grad-CAM çıktısını, `@torch.no_grad()` içinden güvenli çağrımı, gradyan temizliğini, benzerlik metriklerini ve 4 kategori seçim mantığını doğruladı. **Toplam 91 otomatik test uyarı vermeden (`-W error`) geçti.** [Explainability testleri](tests/test_explainability.py)

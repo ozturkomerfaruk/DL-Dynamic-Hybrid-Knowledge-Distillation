@@ -1,0 +1,9 @@
+category,test_index,true_class_id,true_class_name,teacher_pred,teacher_correct,baseline_pred,baseline_correct,baseline_cos_to_teacher,response_pred,response_correct,response_cos_to_teacher,feature_pred,feature_correct,feature_cos_to_teacher,attention_pred,attention_correct,attention_cos_to_teacher,hybrid_fixed_pred,hybrid_fixed_correct,hybrid_fixed_cos_to_teacher,hybrid_dynamic_pred,hybrid_dynamic_correct,hybrid_dynamic_cos_to_teacher
+all_correct,9282,75,skunk,skunk,1,skunk,1,0.2708,skunk,1,0.2222,skunk,1,0.3264,skunk,1,0.3234,skunk,1,0.3709,skunk,1,0.3981
+all_correct,9556,8,bicycle,bicycle,1,bicycle,1,0.5790,bicycle,1,0.4935,bicycle,1,0.5545,bicycle,1,0.7795,bicycle,1,0.5733,bicycle,1,0.6553
+teacher_correct_baseline_wrong,751,15,camel,camel,1,bottle,0,0.3547,bottle,0,0.2042,camel,1,0.3840,camel,1,0.4192,bottle,0,0.5745,pear,0,0.1129
+teacher_correct_baseline_wrong,303,7,beetle,beetle,1,bee,0,0.0029,beetle,1,0.0234,beetle,1,0.0116,beetle,1,0.1469,beetle,1,0.1446,cockroach,0,0.1506
+dynamic_correct_baseline_wrong,6440,9,bottle,bottle,1,can,0,0.6012,bottle,1,0.3305,bottle,1,0.5283,bottle,1,0.2147,bottle,1,0.3527,bottle,1,0.3553
+dynamic_correct_baseline_wrong,7232,1,aquarium_fish,aquarium_fish,1,pear,0,0.1184,aquarium_fish,1,0.3777,aquarium_fish,1,0.1771,aquarium_fish,1,0.2937,orange,0,0.0961,aquarium_fish,1,0.3567
+dynamic_wrong,8170,28,cup,cup,1,cup,1,0.2388,cup,1,0.4603,cup,1,0.4419,cup,1,0.3685,cup,1,0.0000,bowl,0,0.0000
+dynamic_wrong,17,97,wolf,wolf,1,mouse,0,0.5853,wolf,1,0.4823,squirrel,0,0.6157,mouse,0,0.6469,wolf,1,0.4380,mouse,0,0.6301
