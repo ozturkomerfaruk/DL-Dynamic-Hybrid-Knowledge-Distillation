@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Proje uçtan uca tamamlandı (`25/25` Master Checklist · Faz 0–25).** CIFAR-100 üzerinde ResNet34 Teacher (`21,34M` parametre, `%75,96` test Top-1, `%94,00` Top-5) ve MobileNetV2 Student (`2,35M` parametre, **`9,07×` sıkıştırma**, `%88,98` daha az parametre) ile 6 bilgi aktarımı stratejisi (`E1–E6`), 18 denemelik sıralı HPO, 6 ablation deneyi ve 3-seed tam eğitimler (`43` eğitim, `930` epoch, `19,97` saat Apple M2 MPS) tamamlandı; tüm 25 checkpoint test kümesinde değerlendirildi, verimlilik/hız ölçümleri ve Grad-CAM açıklanabilirlik analizi üretildi. Üç seed CIFAR-100 test ortalamasında tüm 5 KD yöntemi baseline’ı (`%56,18 ± 0,14`) geçti; en yüksek başarımı **Feature KD (`%58,66 ± 0,32`, `+2,49` puan, `KRR %12,57`, `CE 1,5159`)** elde etti. **92 otomatik test uyarı vermeden geçti.**
+**Proje uçtan uca tamamlandı (`25/25` Master Checklist · Faz 0–25).** CIFAR-100 üzerinde ResNet34 Teacher (`21,34M` parametre, `%75,96` test Top-1, `%94,00` Top-5) ve MobileNetV2 Student (`2,35M` parametre, **`9,07×` sıkıştırma**, `%88,98` daha az parametre) ile 6 bilgi aktarımı stratejisi (`E1–E6`), 18 denemelik sıralı HPO, 6 ablation deneyi ve 3-seed tam eğitimler (`43` eğitim, `930` epoch, `19,97` saat Apple M2 MPS) tamamlandı; tüm 25 checkpoint test kümesinde değerlendirildi, verimlilik/hız ölçümleri ve Grad-CAM açıklanabilirlik analizi üretildi. Üç seed CIFAR-100 test ortalamasında tüm 5 KD yöntemi baseline’ı (`%56,18 ± 0,14`) geçti; en yüksek başarımı **Feature KD (`%58,66 ± 0,32`, `+2,49` puan, `KRR %12,57`, `CE 1,5159`)** elde etti. **94 otomatik test uyarı vermeden geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -27,6 +27,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Nihai 3-seed özet tablosu, KRR ve grafikler nerede? | [Raporlama modülü](src/reporting.py), [Nihai özet CSV](results/final_results_summary.csv), [Grafikler](results/figures) |
 | Grad-CAM açıklanabilirlik ve Teacher–Student odak analizi nerede? | [Grad-CAM modülü](src/explainability.py), [Vaka tablosu](results/gradcam_cases.csv), [Hizalama özeti](results/gradcam_alignment_summary.csv) |
 | Donanım bellek/süre profili ve eğitim toplamları nerede? | [Donanım raporu](src/hardware_report.py), [Donanım özeti JSON](results/hardware_summary.json) |
+| Eğitilmiş modellerle tarayıcıda canlı görüntü testi nasıl açılır? | [Canlı web demosu](demo.py) (`http://127.0.0.1:8000`) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -610,4 +611,20 @@ Rehberdeki 6 uygulama aşaması (Altyapı ve veri → Teacher ve Baseline → Kn
 - [x] Grad-CAM karşılaştırması (`8` vaka + `200` görüntü hizalaması, [src/explainability.py](src/explainability.py), [results/figures/gradcam_comparison.png](results/figures/gradcam_comparison.png))
 - [x] Nihai sonuçların saklanması (`Mean ± Std`, `KRR`, `6` grafik, CSV/JSON raporlar, [src/reporting.py](src/reporting.py), [results/final_results_summary.json](results/final_results_summary.json))
 
-**Son doğrulama:** Tüm modüller ve raporlama araçları için **92 otomatik test** `python -m pytest -q -W error` ile uyarı vermeden geçti.
+**Son doğrulama:** Tüm modüller, raporlama araçları ve canlı tarayıcı demosu için **94 otomatik test** `python -m pytest -q -W error` ile uyarı vermeden geçti.
+
+## Canlı Tarayıcı Demosu (Localhost)
+
+Eğitilmiş yerel checkpoint’lerle (`checkpoints/feature_seed123.pth`, diğer Student modelleri ve `checkpoints/teacher_best.pth`) 10.000 görüntülük görülmemiş CIFAR-100 test kümesi üzerinde sunum ve canlı inceleme yapmak için ek paket kurmadan [demo.py](demo.py) çalıştırılabilir:
+
+```bash
+cd /Users/omerfarukozturk/Desktop/DL-Dynamic-Hybrid-Knowledge-Distillation
+source .venv/bin/activate
+python demo.py
+```
+
+Komut çalıştırıldığında yerel sunucu **`http://127.0.0.1:8000`** adresinde açılır (otomatik tarayıcı açmak için `python demo.py --open-browser`, farklı port için `--port 8080` verilebilir; durdurmak için terminalde `Ctrl+C`).
+
+- **Sunum galerisi:** Açık tema, iki sütunlu yerleşim; sol panelde Faz 22’den **Öne Çıkanlar**, **Rastgele 12** görsel galerisi ve yalnızca metinden oluşan kaydırılabilir **100 Sınıf** listesi (sınıfa tıklayınca o sınıftan rastgele test örneği çalışır; klavyede `← / →` ok tuşlarıyla da geçiş desteklenir).
+- **Desteklenen modlar:** Üst çubuktaki tek tık geçişli `5 Model`, `Tek Student (Feature KD · 9,20 MiB)` ve `Tüm 7 Model` görünümleri ile `Grad-CAM` anahtarı.
+- **Canlı çıktılar:** Gerçek sınıf / üst-sınıf bilgisi, model başına `DOĞRU / TOP-5'TE / YANLIŞ` rozeti, Top-5 tahmin olasılık çubukları, gerçek çıkarım süresi (`ms`) ve `stage2` Grad-CAM ısı haritası. [Demo testleri](tests/test_demo.py)
