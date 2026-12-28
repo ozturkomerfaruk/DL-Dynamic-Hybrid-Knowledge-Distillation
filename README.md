@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 22 tamamlandı — Tüm 7 modelde (`E0–E6`, `seed=42`) Grad-CAM açıklanabilirlik karşılaştırması ve 200 tabakalı test görüntüsünde Teacher–Student uzamsal odak hizalaması tamamlandı.** [src/explainability.py](src/explainability.py), rehberdeki 4 örnek kategorisi (`8` test görüntüsü) için `stage2` Grad-CAM ısı haritalarını ([gradcam_comparison.png](results/figures/gradcam_comparison.png)) ve 200 görüntülük uzamsal benzerlik analizini ([gradcam_alignment.png](results/figures/gradcam_alignment.png)) üretti. Teacher’a en yüksek uzamsal odak benzerliğini **Attention KD (`Cosine 0,4843`)** ve **Feature KD (`Pearson 0,1513`)** verdi; hibrit modellerde `stage2` Grad-CAM benzerliği belirgin biçimde düştü (`0,4082` ve `0,3768`). **91 otomatik test geçti.**
+**Proje uçtan uca tamamlandı (`25/25` Master Checklist · Faz 0–25).** CIFAR-100 üzerinde ResNet34 Teacher (`21,34M` parametre, `%75,96` test Top-1, `%94,00` Top-5) ve MobileNetV2 Student (`2,35M` parametre, **`9,07×` sıkıştırma**, `%88,98` daha az parametre) ile 6 bilgi aktarımı stratejisi (`E1–E6`), 18 denemelik sıralı HPO, 6 ablation deneyi ve 3-seed tam eğitimler (`43` eğitim, `930` epoch, `19,97` saat Apple M2 MPS) tamamlandı; tüm 25 checkpoint test kümesinde değerlendirildi, verimlilik/hız ölçümleri ve Grad-CAM açıklanabilirlik analizi üretildi. Üç seed CIFAR-100 test ortalamasında tüm 5 KD yöntemi baseline’ı (`%56,18 ± 0,14`) geçti; en yüksek başarımı **Feature KD (`%58,66 ± 0,32`, `+2,49` puan, `KRR %12,57`, `CE 1,5159`)** elde etti. **92 otomatik test uyarı vermeden geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -26,6 +26,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Model verimliliği, sıkıştırma oranı ve çıkarım hızı nerede? | [Verimlilik modülü](src/metrics.py), [Verimlilik tablosu](results/efficiency_metrics.csv) |
 | Nihai 3-seed özet tablosu, KRR ve grafikler nerede? | [Raporlama modülü](src/reporting.py), [Nihai özet CSV](results/final_results_summary.csv), [Grafikler](results/figures) |
 | Grad-CAM açıklanabilirlik ve Teacher–Student odak analizi nerede? | [Grad-CAM modülü](src/explainability.py), [Vaka tablosu](results/gradcam_cases.csv), [Hizalama özeti](results/gradcam_alignment_summary.csv) |
+| Donanım bellek/süre profili ve eğitim toplamları nerede? | [Donanım raporu](src/hardware_report.py), [Donanım özeti JSON](results/hardware_summary.json) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -194,7 +195,7 @@ MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Stude
 
 1. **Kanal farkı 1×1 konvolüsyon adaptörleriyle çözüldü.** Teacher ve Student `stage2` (8×8) ile `stage3` (4×4) ara katmanlarında aynı uzamsal boyutu üretse de kanal sayıları farklı (`32 → 128` ve `96 → 256`). `FeatureAdapters`, `bias=False` 1×1 konvolüsyonlarla uzamsal boyutu koruyarak Student kanallarını Teacher kanallarına projekte ediyor (toplam **28.672 parametre**). Adaptörler yalnızca eğitim sırasında Student ile birlikte güncelleniyor; çıkarım (inference) aşamasında kullanılmıyor. [Feature Adapters](src/models/adapters.py)
 2. **Ara katman uzaklığı her görüntü için Cosine Similarity ile hesaplandı.** Farklı mimarilerin ürettiği özellik haritalarının mutlak büyüklükleri yerine yönsel benzerliğini ölçmek için her uzamsal konumda kanal ekseninde `1 - cosine_similarity` hesaplanıyor ve uzamsal eksenlerde ortalanıyor. `feature_loss()`, `stage2` ve `stage3` uzaklıklarının ortalamasını alarak `(batch,)` biçiminde görüntü başına kayıp döndürüyor ve istenen aşama alt kümesinin (`stages`) seçilmesine izin veriyor. Teacher özellikleri gradyan grafiğinden ayrıldığı için kayıp yalnızca Student ve adaptörlere geri yayılıyor. [Feature loss](src/losses/feature_loss.py)
-3. **Gerçek etiket ve ara katman kaybı birleştirildi.** E3 ayarları (`stage2`, `stage3`, `lambda_kd=1.0`) yapılandırma dosyasında tanımlı; toplam kayıp `Cross-Entropy + lambda_kd × ortalama Feature KD`. E3 tam eğitimi henüz çalıştırılmadı. [E3 ayarları](configs/feature.yaml)
+3. **Gerçek etiket ve ara katman kaybı birleştirildi.** E3 yapılandırması başlangıçta `lambda_kd=1.0` olarak tanımlandı; Faz 17 HPO sonrasında `lambda_kd=2.0` seçilerek [feature.yaml](configs/feature.yaml) güncellendi ve 3 seed ile tam eğitildi. Toplam kayıp `Cross-Entropy + lambda_kd × ortalama Feature KD`.
 
 ### Doğrulama
 
@@ -214,7 +215,7 @@ MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student
 
 1. **Adaptör gerektirmeyen uzamsal dikkat haritası üretildi.** `attention_map()`, bir özellik haritasının kanal ekseni boyunca karelerinin ortalamasını alarak `(batch, C, H, W)` tensörünü `(batch, H×W)` uzamsal vektörüne indirgiyor ve L2-normalize ediyor. Kanal boyutu ortadan kalktığı için Teacher ve Student haritaları Feature Adapter kullanmadan doğrudan karşılaştırılabiliyor (`stage2` için `64`, `stage3` için `16` uzamsal konum). [Attention loss](src/losses/attention_loss.py)
 2. **Uzamsal odak farkı her görüntü için ayrı hesaplandı.** `attention_loss()`, L2-normalize edilmiş Student ve Teacher dikkat haritaları arasındaki kareli Öklid uzaklığını (`||Â_s - Â_t||₂²`) hesaplayıp `stage2` ve `stage3` üzerinden ortalayarak `(batch,)` döndürüyor. Fonksiyon istenen aşama alt kümesinin (`stages`) seçilmesine izin veriyor ve Teacher özelliklerini gradyan grafiğinden ayırıyor (`detach`).
-3. **Gerçek etiket ve dikkat aktarımı birleştirildi.** E4 ayarları (`stage2`, `stage3`, `lambda_kd=1.0`) yapılandırma dosyasında tanımlı; toplam kayıp `Cross-Entropy + lambda_kd × ortalama Attention KD`. E4 tam eğitimi henüz çalıştırılmadı. [E4 ayarları](configs/attention.yaml)
+3. **Gerçek etiket ve dikkat aktarımı birleştirildi.** E4 ayarları (`stage2`, `stage3`, `lambda_kd=1.0`) Faz 17 HPO’da doğrulanarak korundu ve 3 seed ile tam eğitildi; toplam kayıp `Cross-Entropy + lambda_kd × ortalama Attention KD`. [E4 ayarları](configs/attention.yaml)
 
 ### Doğrulama
 
@@ -233,7 +234,7 @@ MPS üzerinde dondurulmuş E0 Teacher ve rastgele başlatılan MobileNetV2 Stude
 ## Faz 12 · Fixed Hybrid Knowledge Distillation
 
 1. **Üç bilgi kaynağı sabit ağırlıklarla birleştirildi.** `fixed_hybrid_loss()`, her görüntü için ayrı hesaplanan Cross-Entropy, Response KD, Feature KD ve Attention KD kayıplarını `L_H = L_CE + lambda_kd × (w_R·L_R + w_F·L_F + w_A·L_A)` biçiminde birleştirip batch ortalamasını döndürüyor. Varsayılan ağırlıklar `1/3, 1/3, 1/3`; fonksiyon toplamı `1` olan farklı sabit ağırlık üçlülerini de doğrulayarak destekliyor. [Hybrid loss](src/losses/hybrid_loss.py)
-2. **Dinamik yöntem için kontrol kaybı tanımlandı.** E5 ayarları (`T=4.0`, `lambda_kd=1.0`, `stage2` + `stage3`, eşit ağırlıklar) yapılandırma dosyasında tanımlı. Bu kurulum, üç bilgi kaynağını birlikte kullanmanın etkisini dinamik ağırlıklandırmadan ayırmak için kontrol grubu oluşturuyor. E5 tam eğitimi henüz çalıştırılmadı. [E5 ayarları](configs/hybrid_fixed.yaml)
+2. **Dinamik yöntem için kontrol kaybı tanımlandı.** E5 ayarları (`T=4.0`, `lambda_kd=1.0`, `stage2` + `stage3`, eşit ağırlıklar) Faz 17 HPO’da doğrulanarak korundu ve 3 seed ile tam eğitildi. Bu kurulum, üç bilgi kaynağını birlikte kullanmanın etkisini dinamik ağırlıklandırmadan ayırmak için kontrol grubu oluşturuyor. [E5 ayarları](configs/hybrid_fixed.yaml)
 
 ### Doğrulama
 
@@ -254,7 +255,7 @@ MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student
 
 1. **Teacher kesinliği normalize Shannon entropisiyle ölçüldü.** `teacher_confidence()`, `teacher_logits.detach()` üzerine normal Softmax (`T=1`) uygulayarak `H_n = H(p_t) / log(C)` ve `c = 1 - H_n` güven skorunu `[0, 1]` aralığında her görüntü için ayrı hesaplıyor. [Hybrid loss](src/losses/hybrid_loss.py)
 2. **Görüntü başına adaptif ağırlıklar üretildi.** `dynamic_weights()`, güven skorunu `w_R(c) = response_min + (response_max - response_min)·c` ve `w_F(c) = w_A(c) = (1 - w_R(c)) / 2` ile toplamı `1` olan üç ağırlığa dönüştürüyor. E6 varsayılan aralığı `[0.2, 0.8]` (`w_R = 0.2 + 0.6c`); fonksiyon farklı `response_min` ve `response_max` sınırlarını da doğrulayarak destekliyor. [E6 ayarları](configs/hybrid_dynamic.yaml)
-3. **Örnek bazında ağırlıklı hibrit kayıp kuruldu.** `dynamic_hybrid_loss()`, her görüntü için `L_i = L_CE,i + lambda_kd × (w_R,i·L_R,i + w_F,i·L_F,i + w_A,i·L_A,i)` hesaplayıp batch ortalamasını döndürüyor. Teacher logitleri güven hesabında da gradyan grafiğinden ayrılıyor (`detach`). E6 tam eğitimi henüz çalıştırılmadı.
+3. **Örnek bazında ağırlıklı hibrit kayıp kuruldu.** `dynamic_hybrid_loss()`, her görüntü için `L_i = L_CE,i + lambda_kd × (w_R,i·L_R,i + w_F,i·L_F,i + w_A,i·L_A,i)` hesaplayıp batch ortalamasını döndürüyor. Teacher logitleri güven hesabında da gradyan grafiğinden ayrılıyor (`detach`). Faz 17 HPO sonrasında `response_min=0.1, response_max=0.7` seçilerek [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) güncellendi ve 3 seed ile tam eğitildi.
 
 ### Doğrulama
 
@@ -304,7 +305,7 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 Otomatik testler YAML + CLI birleştirmesini, doğrudan CLI bayraklarını, `config.json`/`history.csv`/`last_state.pt` çıktıları ile üzerine yazma korumasını, adaptörlü `--resume` devamını (kosünüs LR sürekliliği dahil) ve aynı seed’de `baseline` ile `hybrid_dynamic` Student başlangıç ağırlıklarının özdeşliğini doğruladı. **Toplam 61 test uyarı vermeden geçti.** [Runner testleri](tests/test_train_runner.py)
 
-Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü) ve dondurulmuş E0 Teacher ile `python train.py --config configs/hybrid_dynamic.yaml` komutu geçici bir dizine 1 epoch çalıştırıldı, ardından `--epochs 2 --resume` ile 2. epoch’a devam ettirildi. İki aşamada da en iyi checkpoint yeniden yüklenerek doğrulandı (`Epoch 1`: eğitim kaybı `45,8827`, doğrulama CE `4,6128`, `lr=0,001000`; `Epoch 2`: eğitim kaybı `44,3394`, doğrulama CE `4,6332`, doğrulama doğruluğu `%1,56`, `lr=0,000500`). E2–E6 tam 30 epoch eğitimleri henüz çalıştırılmadı.
+Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü) ve dondurulmuş E0 Teacher ile `python train.py --config configs/hybrid_dynamic.yaml` komutu geçici bir dizine 1 epoch çalıştırıldı, ardından `--epochs 2 --resume` ile 2. epoch’a devam ettirildi. İki aşamada da en iyi checkpoint yeniden yüklenerek doğrulandı (`Epoch 1`: eğitim kaybı `45,8827`, doğrulama CE `4,6128`, `lr=0,001000`; `Epoch 2`: eğitim kaybı `44,3394`, doğrulama CE `4,6332`, doğrulama doğruluğu `%1,56`, `lr=0,000500`). Tam 30 epoch E2–E6 ve çoklu seed eğitimleri Faz 17–18 kapsamında bu koşucuyla tamamlandı.
 
 ## Faz 16 · İlk Denemeler ve Smoke Test
 
@@ -536,3 +537,77 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 - **Doğrulanan açıklayıcı gözlemler:** Ara katmanları doğrudan denetleyen **Attention KD (`Cosine 0,4843`)** ve **Feature KD (`Pearson 0,1513`)**, Teacher’ın `stage2` uzamsal odağına en yakın Student temsillerini üretti. Response KL ölçeğinin baskın olduğu **Fixed Hybrid (`0,4082`)** ve **Dynamic Hybrid (`0,3768`)** modellerinde `stage2` uzamsal odak benzerliği düşerken görüntü-arası varyans arttı (bazı örneklerde pozitif `stage2` ReLU Grad-CAM sinyali tamamen söndü). Rehberde belirtildiği üzere Grad-CAM benzerliği karar mekanizmalarının özdeşliğini kanıtlamaz; sınıflandırma metriklerini destekleyen açıklayıcı analiz olarak yorumlanmalıdır.
 - **Doğrulama testleri:** Otomatik testler Teacher ve Student için `(64, 64)` sonlu `[0, 1]` Grad-CAM çıktısını, `@torch.no_grad()` içinden güvenli çağrımı, gradyan temizliğini, benzerlik metriklerini ve 4 kategori seçim mantığını doğruladı. **Toplam 91 otomatik test uyarı vermeden (`-W error`) geçti.** [Explainability testleri](tests/test_explainability.py)
+
+## Faz 23 · Donanım Yönetimi ve Ölçülen Kaynak Kullanımı
+
+1. **8 GB RAM uyumlu bellek kuralları tüm eğitim boyunca korundu.** Tüm deneyler **Apple M2 (`16 GB` birleşik bellek, macOS arm64, PyTorch `2.16.0`, `mps`)** üzerinde `batch_size=32`, `image_size=64×64`, `num_workers=0`, `pin_memory=False`, `float32`, dondurulmuş Teacher (`@torch.no_grad()`) ve sırayla tek model eğitimi kurallarıyla çalıştırıldı; bellek taşması (OOM) veya `NaN`/`Inf` kaybı yaşanmadı.
+2. **Eğitim adımı MPS bellek ayak izi tüm yöntemler için ölçüldü.** [src/hardware_report.py](src/hardware_report.py), AdamW momentum/varyans tamponları oluştuktan sonraki gerçek eğitim adımı MPS bellek tüketimini ve 43 eğitimin kesin süre/epoch toplamlarını [hardware_summary.json](results/hardware_summary.json) ile [hardware_summary.csv](results/hardware_summary.csv) dosyalarına kaydetti.
+
+### Eğitim Adımı MPS Bellek Kullanımı (AdamW Durumları Dahil)
+
+| Yöntem | Batch boyutu | MPS ayrılan tensör belleği | MPS sürücü belleği |
+| --- | ---: | ---: | ---: |
+| `teacher` (ResNet34) | 32 | 335,15 MB | 515,30 MB |
+| `baseline` (MobileNetV2) | 32 | 40,83 MB | 494,09 MB |
+| `response` (Student + frozen Teacher) | 32 | 123,99 MB | 1.270,27 MB |
+| `feature` (Student + Teacher + Adapters) | 32 | 125,43 MB | 1.182,39 MB |
+| `attention` (Student + frozen Teacher) | 32 | 125,24 MB | 1.182,27 MB |
+| `hybrid_fixed` (Student + Teacher + Adapters) | 32 | 125,43 MB | 1.182,39 MB |
+| `hybrid_dynamic` (Student + Teacher + Adapters) | 32 | 125,68 MB | 1.190,39 MB |
+| `hybrid_dynamic` (düşük bellek yedeği) | 16 | 123,70 MB | 1.190,42 MB |
+
+### Ölçülen Toplam Eğitim Süreleri (`43` Eğitim, `930` Epoch)
+
+| Aşama | Eğitim sayısı | Toplam epoch | Ölçülen süre | Ortalama epoch süresi |
+| --- | ---: | ---: | ---: | ---: |
+| Faz 7 · E0 Teacher (`ResNet34`, `seed=42`) | 1 | 30 | 49,7 dk (0,83 sa) | 99,4 s |
+| Faz 8 · E1 Baseline (`MobileNetV2`, `seed=42`) | 1 | 30 | 29,4 dk (0,49 sa) | 58,9 s |
+| Faz 17 · HPO (`18` deneme × `10` epoch) | 18 | 180 | 243,9 dk (4,06 sa) | 81,3 s |
+| Faz 17 · E2–E6 Tam Eğitim (`seed=42`) | 5 | 150 | 191,1 dk (3,19 sa) | 76,4 s |
+| Faz 18 · Ablation Study (`6` × `30` epoch) | 6 | 180 | 236,4 dk (3,94 sa) | 78,8 s |
+| Çoklu Seed · E1–E6 (`seed=123`) | 6 | 180 | 210,7 dk (3,51 sa) | 70,2 s |
+| Çoklu Seed · E1–E6 (`seed=456`) | 6 | 180 | 237,3 dk (3,95 sa) | 79,1 s |
+| **Toplam** | **43** | **930** | **1.198,4 dk (19,97 sa)** | **77,3 s** |
+
+- Rehberde `6 × 3 × 30 = 540` Student epoch için `3,0 dk/epoch` varsayımıyla öngörülen `27,0` saatlik bütçe, Apple M2 MPS üzerinde gerçekte **`11,14` saat (`1,24 dk/epoch`)** olarak gerçekleşti; tüm KD yöntemleri `~125 MB` ayrılan tensör belleği ve `~1,2 GB` MPS sürücü belleğiyle 8 GB RAM kısıtının altında kaldı.
+
+## Faz 24–25 · Uygulama Özeti ve Master Checklist (`25/25`)
+
+Rehberdeki 6 uygulama aşaması (Altyapı ve veri → Teacher ve Baseline → Knowledge Distillation → Hibrit algoritma → Deneysel çalışmalar → Analiz) sırayla tamamlandı ve 25 maddelik Master Checklist’in tamamı doğrulandı:
+
+### Altyapı (`4/4`)
+- [x] Python ortamı ve MPS kurulumu ([src/utils.py](src/utils.py), [requirements.txt](requirements.txt))
+- [x] CIFAR-100 indirme ([src/dataset.py](src/dataset.py))
+- [x] Stratified Split (`45.000` train / `5.000` val / `10.000` test, `split_seed=42`)
+- [x] Preprocessing ve DataLoader (`64×64`, ImageNet norm, `batch_size=32`, [tests/test_dataset.py](tests/test_dataset.py))
+
+### Modeller (`4/4`)
+- [x] ResNet34 Teacher implementasyonu ([src/models/teacher.py](src/models/teacher.py), [tests/test_teacher.py](tests/test_teacher.py))
+- [x] Teacher eğitimi ve checkpoint (`checkpoints/teacher_best.pth`, test `%75,96`, [src/train_teacher.py](src/train_teacher.py))
+- [x] MobileNetV2 implementasyonu ([src/models/student.py](src/models/student.py), [tests/test_student.py](tests/test_student.py))
+- [x] Baseline Student eğitimi (`checkpoints/student_baseline_seed42.pth`, 3-seed test `%56,18 ± 0,14`, [src/train_baseline.py](src/train_baseline.py))
+
+### Knowledge Distillation (`7/7`)
+- [x] Response-Based Loss ([src/losses/response_loss.py](src/losses/response_loss.py), [tests/test_response_loss.py](tests/test_response_loss.py))
+- [x] Feature Adapter (`32→128`, `96→256`, `28.672` eğitim parametresi, [src/models/adapters.py](src/models/adapters.py))
+- [x] Feature-Based Loss ([src/losses/feature_loss.py](src/losses/feature_loss.py), [tests/test_feature_loss.py](tests/test_feature_loss.py))
+- [x] Attention-Based Loss ([src/losses/attention_loss.py](src/losses/attention_loss.py), [tests/test_attention_loss.py](tests/test_attention_loss.py))
+- [x] Fixed Hybrid Loss ([src/losses/hybrid_loss.py](src/losses/hybrid_loss.py), [tests/test_hybrid_loss.py](tests/test_hybrid_loss.py))
+- [x] Entropy-Based Dynamic Weighting (`teacher_confidence`, `dynamic_weights`, [src/losses/hybrid_loss.py](src/losses/hybrid_loss.py))
+- [x] Dynamic Hybrid Loss (`dynamic_hybrid_loss`, [src/losses/hybrid_loss.py](src/losses/hybrid_loss.py))
+
+### Deneysel Çalışmalar (`5/5`)
+- [x] Smoke Test (`10` rehber kontrolü + `8` MPS 2-epoch koşusu, [tests/test_smoke.py](tests/test_smoke.py))
+- [x] Hyperparameter Optimization (`5` adım, `18` deneme × `10` epoch, [hpo.py](hpo.py), [tests/test_hpo.py](tests/test_hpo.py))
+- [x] Ablation Study (`6` × `30` epoch: ikili, aşama ve ortalama ağırlık kontrolü, [ablation.py](ablation.py), [tests/test_ablation.py](tests/test_ablation.py))
+- [x] Çoklu seed eğitimleri (`seed=42, 123, 456`, `18` Student × `30` epoch, [multiseed.py](multiseed.py), [tests/test_multiseed.py](tests/test_multiseed.py))
+- [x] Test evaluator (`25` checkpoint değerlendirmesi, [src/evaluator.py](src/evaluator.py), [evaluate.py](evaluate.py), [tests/test_evaluator.py](tests/test_evaluator.py))
+
+### Analiz (`5/5`)
+- [x] Accuracy, Precision, Recall ve F1 ([results/test_metrics_per_run.csv](results/test_metrics_per_run.csv))
+- [x] Top-5 Accuracy ([results/final_results_summary.csv](results/final_results_summary.csv))
+- [x] Parametre ve inference analizi (`CR 9,07×`, MPS/CPU benchmark, [src/metrics.py](src/metrics.py), [results/efficiency_metrics.csv](results/efficiency_metrics.csv))
+- [x] Grad-CAM karşılaştırması (`8` vaka + `200` görüntü hizalaması, [src/explainability.py](src/explainability.py), [results/figures/gradcam_comparison.png](results/figures/gradcam_comparison.png))
+- [x] Nihai sonuçların saklanması (`Mean ± Std`, `KRR`, `6` grafik, CSV/JSON raporlar, [src/reporting.py](src/reporting.py), [results/final_results_summary.json](results/final_results_summary.json))
+
+**Son doğrulama:** Tüm modüller ve raporlama araçları için **92 otomatik test** `python -m pytest -q -W error` ile uyarı vermeden geçti.
