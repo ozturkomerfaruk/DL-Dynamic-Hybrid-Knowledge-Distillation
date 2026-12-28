@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 18 tamamlandı.** E1–E6 ana karşılaştırmasına ek olarak 6 kapsamlı ablation deneyi (`seed=42`, `30` epoch, Apple MPS) tamamlanıp doğrulandı (test kümesine hâlâ dokunulmadı). Aşama ablation’ı `stage2 + stage3` (`%58,54`) bileşiminin tek başına `stage2` (`%57,46`) ve `stage3` (`%57,94`) koşularını geçtiğini; ikili kombinasyonlarda `Feature + Attention` (`%56,26`) sonucunun Response içeren ikililerden üstün olduğunu; ortalama sabit ağırlık kontrolünün (`[0,6973, 0,1514, 0,1514]`, `%56,18`) E6 Dynamic Hybrid (`%55,94`) ile benzer/hafif üstün kaldığını gösterdi. **75 otomatik test geçti.**
+**Faz 18 tamamlandı; çoklu seed eğitimlerinde `seed=42` ve `seed=123` tamamlanıp doğrulandı (`seed=456` sırada).** E1–E6 için `seed=42` ve `seed=123` (toplam 12 adet 30 epoch Student koşusu) ile 6 kapsamlı Faz 18 ablation deneyi Apple MPS üzerinde tamamlanıp doğrulandı (test kümesine hâlâ dokunulmadı). İki seed ortalamasında tüm 5 bilgi aktarımı yöntemi baseline’ı (`%55,21`) geçti; en yüksek doğrulama ortalamasını Feature KD (`%58,16`) ve ikinci sırayı Dynamic Hybrid (`%56,53`) aldı. **77 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -21,7 +21,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Apple GPU veya CPU nasıl seçiliyor? | [src/utils.py](src/utils.py) |
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
-| Yedi yöntem tek eğitim, doğrulama, HPO ve ablation hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO runner](hpo.py), [Ablation runner](ablation.py) |
+| Yedi yöntem tek eğitim, HPO, ablation ve çoklu seed hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO](hpo.py), [Ablation](ablation.py), [Multi-seed](multiseed.py) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -386,3 +386,17 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
   - **İkili kombinasyonlarda Response ölçeği belirleyici:** Response içermeyen `Feature + Attention` (`%56,26`, val CE `1,6007`), `Response + Feature` (`%55,60`) ve `Response + Attention` (`%55,82`) ikililerinden hem doğruluk hem kalibrasyon (CE) bakımından üstün kaldı.
   - **Dinamik ağırlık vs ortalama sabit ağırlık kontrolü:** E6 Dynamic Hybrid’in eğitim kümesindeki ortalama ağırlıklarını sabit kullanan kontrol modeli (`%56,18`, val CE `2,6346`), E6’yı (`%55,94`, val CE `2,6690`) hafifçe geçti. Bu sonuç, eğitimde `%98,60` doğruluğa ulaşmış aşırı güvenli E0 Teacher altında `T=1` entropiye dayalı dinamik ağırlıkların `[0,6973, 0,1514, 0,1514]` çevresinde çok dar bir aralıkta yoğunlaştığını ve E6’nın E5’e (`%55,32`) göre kazancının ağırlık dağılımının ortalamasından kaynaklandığını deneysel olarak gösterdi.
 - **Doğrulama testleri:** Otomatik testler analitik ortalama ağırlık hesabını, 6 ablation tanımının yapılandırmasını ve tamamlanmış koşuların atlanmasını kontrol etti (**toplam 75 test uyarı vermeden geçti**). [Ablation testleri](tests/test_ablation.py)
+
+## Çoklu Seed Eğitimleri (E1–E6 · 30 Epoch · Alt Adım: `seed=42` ve `seed=123` Tamamlandı)
+
+1. **Çoklu seed koşu ve istatistik aracı eklendi.** [multiseed.py](multiseed.py), E1–E6 Student yöntemlerinin tamamını aynı HPO-onaylı `configs/*.yaml` ayarları ve sabit `split_seed=42` veri bölümüyle birden fazla seed üzerinde eğitip her en iyi checkpoint’i yeniden doğruluyor, sonuçları `experiments/multiseed/summary.csv` ve `experiments/multiseed/validation_stats.json` dosyalarında topluyor. **Toplam 77 otomatik test uyarı vermeden (`-W error`) geçti.** [Multi-seed testleri](tests/test_multiseed.py)
+2. **`seed=123` paketi tamamlandı ve doğrulandı.** E1–E6 için 6 × 30 epoch koşusu Apple MPS üzerinde **211,5 dakikada** tamamlandı ve tüm 6 checkpoint (`checkpoints/*_seed123.pth`) yeniden yüklenerek doğrulandı. (`seed=456` paketi henüz çalıştırılmadı.)
+
+| Deney | Yöntem | `seed=42` val acc | `seed=123` val acc | `seed=123` val CE | 2-Seed Ortalama ± Std |
+| --- | --- | ---: | ---: | ---: | ---: |
+| E1 | `baseline` | %54,96 | %55,46 | 1,6334 | %55,21 ± 0,35 |
+| E2 | `response` | %56,24 | %56,48 | 2,7158 | %56,36 ± 0,17 |
+| E3 | `feature` | **%58,54** | **%57,78** | **1,5413** | **%58,16 ± 0,54** |
+| E4 | `attention` | %56,16 | %56,24 | 1,6145 | %56,20 ± 0,06 |
+| E5 | `hybrid_fixed` | %55,32 | %56,20 | 2,3538 | %55,76 ± 0,62 |
+| E6 | `hybrid_dynamic` | %55,94 | %57,12 | 2,5859 | %56,53 ± 0,83 |
