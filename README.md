@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 20 tamamlandı — Model verimliliği, sıkıştırma oranı (`9,07×`) ve Apple MPS/CPU çıkarım hızı doğrulandı.** ResNet34 Teacher (`21.335.972` parametre, `81,52 MiB`) ve MobileNetV2 Student (`2.351.972` parametre, `9,20 MiB`) tüm 6 Student checkpoint’inde özdeş boyutla doğrulandı (`FeatureAdapters` yalnızca eğitimde kullanılıyor). Student, tek görüntü çıkarımında MPS’te `3,10 ms` (`1,23×`), CPU’da `3,62 ms` (`2,21×`), 32’li batch’te ise MPS’te `4.078,8 img/s` (`1,57×`) ve CPU’da `1.317,8 img/s` (`4,63×`) hız sağladı. **84 otomatik test geçti.**
+**Faz 21 tamamlandı — 3-seed nihai test özet tablosu (`Mean ± Std`), `Knowledge Recovery Rate (KRR)` ve 4 karşılaştırma grafiği üretildi.** Tüm 5 KD yöntemi 3-seed CIFAR-100 test ortalamasında baseline’ı (`%56,18 ± 0,14`) geçti: **Feature KD `%58,66 ± 0,32`** (`+2,49` puan, **`KRR %12,57`**, `Top-5 %85,88`, `CE 1,5159`) açık ara en yüksek başarımı verdi; ikinci sırayı adaptörsüz **Attention KD (`%57,10 ± 0,42`, `KRR %4,67`)** ve üçüncü sırayı **Response KD (`%57,08 ± 0,34`, `KRR %4,58`)** aldı. **86 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -24,6 +24,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Yedi yöntem tek eğitim, HPO, ablation ve çoklu seed hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO](hpo.py), [Ablation](ablation.py), [Multi-seed](multiseed.py) |
 | Test kümesi değerlendirmesi ve sınıflandırma metrikleri nerede? | [Test evaluator](src/evaluator.py), [Test CLI](evaluate.py), [Test sonuçları](results/test_metrics_per_run.csv) |
 | Model verimliliği, sıkıştırma oranı ve çıkarım hızı nerede? | [Verimlilik modülü](src/metrics.py), [Verimlilik tablosu](results/efficiency_metrics.csv) |
+| Nihai 3-seed özet tablosu, KRR ve grafikler nerede? | [Raporlama modülü](src/reporting.py), [Nihai özet CSV](results/final_results_summary.csv), [Grafikler](results/figures) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -475,3 +476,34 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 - **Doğrulanan gözlemler:** Tek görüntü (`batch=1`) MPS çıkarımında GPU çekirdek başlatma gecikmesi baskın olduğu için hızlanma `1,23×` seviyesinde kalıyor; işlem yükünün ağırlık kazandığı `batch=32` MPS (`1,57×`) ve özellikle CPU çıkarımında (`2,21×` tek görüntü, `4,63×` toplu iş) MobileNetV2’nin depthwise separable yapısı belirgin hız avantajı sağlıyor.
 - **Doğrulama testleri:** Otomatik testler exact parametre sayılarını, sıkıştırma oranını, rehberdeki KRR örneğini (`%60,0`), checkpoint boyutunu ve `benchmark()` / `benchmark_detailed()` çıktılarını doğruladı. **Toplam 84 otomatik test uyarı vermeden (`-W error`) geçti.** [Verimlilik testleri](tests/test_metrics.py)
+
+## Faz 21 · Nihai Sonuçların Saklanması, `Mean ± Std`, `KRR` ve Grafikler
+
+1. **Tüm 3-seed test ölçümleri ve verimlilik verileri tek özet tabloda birleştirildi.** [src/reporting.py](src/reporting.py), [test_metrics_per_run.csv](results/test_metrics_per_run.csv) ve [efficiency_metrics.json](results/efficiency_metrics.json) dosyalarından 3 seed (`42, 123, 456`) için `Mean ± Std`, baseline’a göre puan farkı (`ΔAcc`) ve `Knowledge Recovery Rate` (`KRR = (Acc_KD - Acc_Baseline) / (Acc_Teacher - Acc_Baseline) × 100`) metriklerini hesaplayarak [final_results_summary.csv](results/final_results_summary.csv), [final_results_summary.json](results/final_results_summary.json) ve [ablation_test_results.csv](results/ablation_test_results.csv) dosyalarını üretti.
+2. **Dört karşılaştırma grafiği üretildi.** 3-seed doğruluk & KRR ([accuracy_comparison.png](results/figures/accuracy_comparison.png)), 30 epoch doğrulama eğrileri ([training_curves_seed42.png](results/figures/training_curves_seed42.png)), Faz 18 ablation test karşılaştırması ([ablation_comparison.png](results/figures/ablation_comparison.png)) ve 20-üst-sınıf normalize karışıklık matrisleri ([confusion_matrix_coarse.png](results/figures/confusion_matrix_coarse.png)) `results/figures/` altına kaydedildi.
+
+### Nihai CIFAR-100 Test Karşılaştırma Tablosu (`10.000` test görüntüsü, `3` seed `Mean ± Std`)
+
+| Deney | Model | Top-1 Acc (`Ort ± Std`) | Macro F1 (`Ort ± Std`) | Top-5 Acc (`Ort ± Std`) | Test CE (`Ort ± Std`) | Baseline Farkı | KRR (%) | Parametre |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E0 | Teacher (ResNet34) | **%75,96** | **0,7590** | **%94,00** | **1,4003** | — | — | 21.335.972 |
+| E1 | Baseline | %56,18 ± 0,14 | 0,5583 ± 0,0016 | %84,42 ± 0,29 | 1,6067 ± 0,0086 | 0,00 puan | %0,00 | 2.351.972 |
+| E2 | Response KD | %57,08 ± 0,34 | 0,5658 ± 0,0041 | %84,91 ± 0,30 | 2,6564 ± 0,0165 | +0,91 puan | %4,58 | 2.351.972 |
+| E3 | **Feature KD** | **%58,66 ± 0,32** | **0,5838 ± 0,0033** | **%85,88 ± 0,32** | **1,5159 ± 0,0116** | **+2,49 puan** | **%12,57** | 2.351.972 |
+| E4 | Attention KD | %57,10 ± 0,42 | 0,5682 ± 0,0040 | %85,16 ± 0,27 | 1,5748 ± 0,0198 | +0,92 puan | %4,67 | 2.351.972 |
+| E5 | Fixed Hybrid | %56,84 ± 0,33 | 0,5639 ± 0,0023 | %84,79 ± 0,32 | 2,3213 ± 0,0419 | +0,67 puan | %3,37 | 2.351.972 |
+| E6 | Dynamic Hybrid | %56,72 ± 0,28 | 0,5620 ± 0,0031 | %84,90 ± 0,32 | 2,5776 ± 0,0179 | +0,54 puan | %2,73 | 2.351.972 |
+
+![CIFAR-100 3-Seed Test Doğruluğu ve KRR Karşılaştırması](results/figures/accuracy_comparison.png)
+
+![30 Epoch Doğrulama Eğrileri (seed=42)](results/figures/training_curves_seed42.png)
+
+![Faz 18 Ablation Test Karşılaştırması (seed=42)](results/figures/ablation_comparison.png)
+
+![20-Üst-Sınıf Normalize Karışıklık Matrisleri](results/figures/confusion_matrix_coarse.png)
+
+- **Doğrulanan temel araştırma bulguları:**
+  - Beş KD yönteminin tamamı `3` seed test ortalamasında baseline Student’ı (`%56,18 ± 0,14`) geçti; parametre sayısını `9,07×` düşüren MobileNetV2’de Teacher-Baseline farkının (`19,78` puan) en büyük kısmı **Feature KD** ile kapatıldı (**`+2,49` puan, `KRR %12,57 ± 1,09`**) ve aynı zamanda tüm Student yöntemleri arasında en iyi kalibrasyonu (`Test CE 1,5159`) verdi.
+  - **Attention KD (`%57,10`, `KRR %4,67`)** hiçbir ek adaptör parametresi kullanmadan **Response KD (`%57,08`, `KRR %4,58`)** ile başa baş Top-1, daha yüksek Top-5 (`%85,16` vs `%84,91`) ve çok daha düşük Test CE (`1,5748` vs `2,6564`) elde etti.
+  - **Hibrit yöntemler neden tekil Feature KD’nin gerisinde kaldı?** Hem doğrulama hem test sonuçları aynı yapısal nedeni doğruladı: (1) `T=4` Response KL terimi (`~48,5`) ham ölçekte Feature (`~1,0`) ve Attention (`~0,31`) terimlerini bastırarak Student’ı yüksek test CE bölgesine (`2,32–2,58`) çekti ve Feature teriminin etkin katsayısını `λ=2,0`’dan `~0,15–0,33` düzeyine düşürdü; (2) eğitimde `%98,60` doğruluğa ulaşan E0 Teacher’ın `T=1` entropi güven skoru `0,9954` ortalamasında sıkıştığı için Dynamic Hybrid (`%56,72`, `KRR %2,73`) hem Fixed Hybrid’in (`%56,84`, `KRR %3,37`) hem de deneysel ortalama ağırlıklı sabit kontrolün (`seed=42: %57,37` vs Dynamic `%56,58`) gerisinde kaldı.
+- **Doğrulama testleri:** Otomatik testler `Mean ± Std`, `KRR` hesabını ve uçtan uca CSV/JSON/PNG üretim hattını doğruladı. **Toplam 86 otomatik test uyarı vermeden (`-W error`) geçti.** [Raporlama testleri](tests/test_reporting.py)
