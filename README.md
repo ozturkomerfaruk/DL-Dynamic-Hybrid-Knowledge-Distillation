@@ -10,9 +10,9 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Proje uçtan uca tamamlandı (`25/25` Master Checklist · Faz 0–25).** CIFAR-100 üzerinde ResNet34 Teacher (`21,34M` parametre, `%75,96` test Top-1, `%94,00` Top-5) ve MobileNetV2 Student (`2,35M` parametre, **`9,07×` sıkıştırma**, `%88,98` daha az parametre) ile 6 bilgi aktarımı stratejisi (`E1–E6`), 18 denemelik sıralı HPO, 6 ablation deneyi ve 3-seed tam eğitimler (`43` eğitim, `930` epoch, `19,97` saat Apple M2 MPS) tamamlandı; tüm 25 checkpoint test kümesinde değerlendirildi, verimlilik/hız ölçümleri ve Grad-CAM açıklanabilirlik analizi üretildi. Üç seed CIFAR-100 test ortalamasında tüm 5 KD yöntemi baseline’ı (`%56,18 ± 0,14`) geçti; en yüksek başarımı **Feature KD (`%58,66 ± 0,32`, `+2,49` puan, `KRR %12,57`, `CE 1,5159`)** elde etti. **94 otomatik test uyarı vermeden geçti.**
+ResNet34 Teacher’dan MobileNetV2 Student’a bilgi aktarımı incelendi. **Bir Baseline ve beş bilgi aktarımı yöntemi** aynı Student mimarisiyle karşılaştırıldı. Student, Teacher’dan **%88,98 daha az parametreye** sahip. Apple M2’de 18 hiperparametre denemesi, 6 ablation deneyi ve ana model koşuları dahil toplam 43 eğitim tamamlandı. 25 checkpoint hem resmî CIFAR-100 hem ciFAIR-100 test bölümünde değerlendirildi.
 
-**CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
+Üç seed ortalamasında **Feature KD**, Baseline’ı resmî testte **2,49 yüzde puan** (`%58,66`), ciFAIR-100’de **2,55 yüzde puan** (`%55,43`) geçti. Fixed Hybrid, her iki testte de Dynamic Hybrid’in yaklaşık **0,12–0,13 puan** önündeydi. [ciFAIR-100 karşılaştırması](#cifair-100-ek-test-değerlendirmesi)
 
 | İncelemek istediğin bölüm | Dosya |
 | --- | --- |
@@ -64,7 +64,7 @@ Deneylerin ayarları Python kodundan bağımsız düzenlenebilmesi için yedi YA
 
 ### Gerçek veriyle kontrol edilenler
 
-Eğitim ile doğrulama arasında ortak örnek bulunmadığı ve iki bölümün birlikte orijinal 50.000 eğitim örneğini kapsadığı doğrulandı. Üç bölüm de 100 sınıf içeriyor.
+Eğitim ve doğrulama indekslerinin ayrık olduğu ve birlikte orijinal 50.000 eğitim örneğini kapsadığı doğrulandı. Üç bölüm de 100 sınıf içeriyor.
 
 | Veri bölümü | Toplam görüntü | Sınıf başına |
 | --- | ---: | ---: |
@@ -75,6 +75,8 @@ Eğitim ile doğrulama arasında ortak örnek bulunmadığı ve iki bölümün b
 Her bölümün ilk batch'inde görüntüler `(32, 3, 64, 64)` biçiminde `float32` tensörlerdi. Bu sırasıyla 32 görüntü, 3 renk kanalı, 64 piksel yükseklik ve 64 piksel genişlik demek. Etiketler ise her görüntü için bir sınıf numarası içeren `(32,)` biçiminde `int64` bir tensördü.
 
 Eğitim seed'i `42` yerine `123` olduğunda görüntülerin sırası değişti ve bölümlere üyelik aynı kaldı. Doğrulama ve test batch'leri yeniden okunduğunda aynı çıktılar alındı. [Veri testleri](tests/test_dataset.py)
+
+Ham 32×32 RGB pikselleri karşılaştırıldığında resmî test bölümündeki 8 görüntünün eğitimde, 2 görüntünün doğrulamada aynen yer aldığı görüldü. Eğitim ve doğrulama arasında da pikselleri birebir eşleşen iki görüntü bulundu. Yöntem sıralamasının değişip değişmediğini görmek için mevcut checkpoint’ler ciFAIR-100 üzerinde de değerlendirildi. [ciFAIR veri yayını](https://cvjena.github.io/cifair/)
 
 ## Faz 5 · ResNet34 Teacher bir görüntüden ne çıkarıyor?
 
@@ -264,7 +266,7 @@ Otomatik testler normalize Shannon entropisi hesabını, uç tek-sınıflı logi
 
 MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student ve `FeatureAdapters`, E6 ayarlarıyla aynı 32 CIFAR-100 eğitim görüntüsüyle çalıştırıldı. Tüm görüntülerde `w_R + w_F + w_A = 1` sağlandı. Tek AdamW adımında Student’ın tüm `158` eğitilebilir parametre tensörü ve iki adaptör ağırlığı güncellenirken Teacher sabit kaldı (`grad=None`, ayrılan MPS belleği `123,12 MB`).
 
-E0 Teacher eğitim kümesinde `%98,60` doğruluğa ulaştığı için ilk 32 eğitim görüntüsünde `T=1` güven skoru `0,9878–1,0000` (ortalama `0,9989`), `w_R` `0,7927–0,8000` (ortalama `0,7993`) ve `w_F = w_A` `0,1000–0,1037` (ortalama `0,1003`) aralığında ölçüldü. Ek 640 görüntülük kontrolde ortalama güven eğitimde `0,9945` (`w_R` ortalama `0,7967`), doğrulamada `0,9506` (`w_R` ortalama `0,7704`) çıktı.
+İlk 32 eğitim görüntüsünde `T=1` güven skoru `0,9878–1,0000` (ortalama `0,9989`) olarak ölçüldü. İlk kullanılan `[0.2, 0.8]` sınırlarıyla `w_R` ortalaması `0,7993`, `w_F = w_A` ortalaması `0,1003` oldu. Ek 640 görüntülük kontrolde ortalama güven eğitimde `0,9945`, doğrulamada `0,9506` çıktı.
 
 | Bileşen | Dinamik ağırlıklı katkı | Student gradyan L2 normu |
 | --- | ---: | ---: |
@@ -299,14 +301,14 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 ## Faz 15 · Experiment Runner
 
 1. **Tek CLI arayüzüyle tüm deney yöntemleri birleştirildi.** Kök dizindeki [train.py](train.py), hem doğrudan rehber komutlarını (`--method`, `--run`, `--seed`, `--temperature`, `--lambda-kd`) hem de `configs/*.yaml` dosyalarını (`--config`) destekliyor; CLI bayrakları YAML varsayılanlarını ezebiliyor. Aşama seçimi (`--stages`), sabit ağırlıklar (`--fixed-weights`), dinamik sınırlar (`--response-min`, `--response-max`), erken durdurma (`--patience`) ve alt küme sınırlama (`--max-train-samples`, `--max-val-samples`) destekleniyor.
-2. **Adil başlangıç koşulları ve kesintiden devam sağlandı.** `StudentModel`, `FeatureAdapters` kurulmadan önce sabit seed ile başlatılıyor ve eğitim döngüsünden hemen önce RNG yeniden başlatılıyor; böylece adaptörlü ve adaptörsüz tüm Student yöntemleri aynı seed’de özdeş başlangıç ağırlıklarıyla başlıyor. En iyi doğrulama doğruluğundaki model ağırlıkları `checkpoints/<run>.pth` dosyasına, epoch ölçümleri `experiments/<run>/history.csv` ve ayarlar `experiments/<run>/config.json` dosyasına atomik olarak yazılıyor. Kesintiye uğrayan eğitimlerin devam ettirilebilmesi için model, adaptör, optimizer, scheduler ve geçmiş durumu `experiments/<run>/last_state.pt` dosyasında tutuluyor (`--resume`). Mevcut bir koşunun yanlışlıkla ezilmesi varsayılan olarak engelleniyor.
+2. **Ortak başlangıç ve kesintiden devam eklendi.** Student aynı seed’de özdeş ağırlıklarla başlıyor. En iyi doğrulama checkpoint’i `checkpoints/<run>.pth` dosyasına, koşu ayarları ve epoch ölçümleri `experiments/<run>/` dizinine yazılıyor. `--resume`, `last_state.pt` dosyasından model, adaptör, optimizer, scheduler ve eğitim geçmişini geri yüklüyor. Mevcut bir koşunun yanlışlıkla ezilmesi varsayılan olarak engelleniyor.
 3. **Koşu sonunda en iyi checkpoint yeniden doğrulanıyor.** Eğitim tamamlandığında `checkpoints/<run>.pth` temiz bir modele yüklenip doğrulama kümesinde yeniden ölçülüyor ve kaydedilen en iyi doğrulama kaybı ile doğruluğunu birebir ürettiği kontrol ediliyor.
 
 ### Doğrulama
 
 Otomatik testler YAML + CLI birleştirmesini, doğrudan CLI bayraklarını, `config.json`/`history.csv`/`last_state.pt` çıktıları ile üzerine yazma korumasını, adaptörlü `--resume` devamını (kosünüs LR sürekliliği dahil) ve aynı seed’de `baseline` ile `hybrid_dynamic` Student başlangıç ağırlıklarının özdeşliğini doğruladı. **Toplam 61 test uyarı vermeden geçti.** [Runner testleri](tests/test_train_runner.py)
 
-Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrulama görüntüsü) ve dondurulmuş E0 Teacher ile `python train.py --config configs/hybrid_dynamic.yaml` komutu geçici bir dizine 1 epoch çalıştırıldı, ardından `--epochs 2 --resume` ile 2. epoch’a devam ettirildi. İki aşamada da en iyi checkpoint yeniden yüklenerek doğrulandı (`Epoch 1`: eğitim kaybı `45,8827`, doğrulama CE `4,6128`, `lr=0,001000`; `Epoch 2`: eğitim kaybı `44,3394`, doğrulama CE `4,6332`, doğrulama doğruluğu `%1,56`, `lr=0,000500`). Tam 30 epoch E2–E6 ve çoklu seed eğitimleri Faz 17–18 kapsamında bu koşucuyla tamamlandı.
+Apple MPS üzerinde 64 eğitim ve 64 doğrulama görüntüsüyle iki epoch’luk Dynamic Hybrid koşusu hem kesintisiz hem ilk epoch’tan sonra `--resume` ile çalıştırıldı. İlk epoch metrikleri ve ikinci epoch öğrenme oranı eşleşti. İkinci epoch sonunda doğrulama CE değerleri sırasıyla `4,631125` ve `4,633410` oldu. Veri sırası ve görüntü dönüşümlerinin rastgelelik durumu checkpoint dışında kaldığı için devam eden koşunun sayısal eğitim izi değişti.
 
 ## Faz 16 · İlk Denemeler ve Smoke Test
 
@@ -365,7 +367,7 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | E5 | `hybrid_fixed` | `T=4.0, λ=1.0, w=1/3` | 26 | %59,50 | 2,4351 | **%55,32** | +0,36 puan | 36,2 dk |
 | E6 | `hybrid_dynamic` | `T=4.0, λ=1.0, r=[0.1,0.7]` | 30 | %60,66 | 2,6690 | **%55,94** | +0,98 puan | 36,5 dk |
 
-- **Doğrulanan gözlemler:** Beş KD yönteminin tamamı baseline’ı geçti. En yüksek doğrulama başarımını (`%58,54`, `+3,58` puan) ve en düşük doğrulama Cross-Entropy kaybını (`1,5532`) Feature KD (`λ=2.0`) verdi. Dynamic Hybrid (`%55,94`), sabit eşit ağırlıklı kontrol modeli Fixed Hybrid’i (`%55,32`) `+0,62` puan geçti; ancak `T=4` Response KL teriminin ölçeği (`~48,5`) hibrit bileşimde baskın kaldığından E5 ve E6 tek başına Feature KD’nin gerisinde kaldı.
+- **Seed 42 doğrulamasında** beş KD yönteminin tamamı Baseline’ı geçti. Feature KD en yüksek doğruluğu (`%58,54`, `+3,58` puan) ve en düşük çapraz entropiyi (`1,5532`) verdi. Dynamic Hybrid (`%55,94`), Fixed Hybrid’in (`%55,32`) `0,62` puan önündeydi.
 - Tüm checkpoint’ler (`checkpoints/*_seed42.pth`) ve 30 epoch’luk `experiments/*/history.csv` dosyaları yerelde saklanıyor. **72 otomatik test uyarı vermeden (`-W error`) geçti.** [HPO testleri](tests/test_hpo.py)
 
 ## Faz 18 · Ablation Study
@@ -387,16 +389,15 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | Kontrol *(ref)* | `hybrid_dynamic_seed42` (E6) | Dinamik `r=[0.1, 0.7]` | 30 | 2,6690 | **%55,94** | +0,98 puan | 36,5 dk |
 | Ortalama kontrol | `ablation_dynamic_mean_fixed_seed42` | Sabit `w=(0.6973, 0.1514, 0.1514)` | 28 | 2,6346 | **%56,18** | +1,22 puan | 36,5 dk |
 
-- **Doğrulanan ablation bulguları:**
-  - **Çok aşamalı temsil aktarımı tamamlayıcı:** `stage3` tek başına `stage2`’den `+0,48` puan daha yüksek doğrulama başarımı verdi; iki aşamanın birlikte kullanıldığı E3 (`%58,54`) her iki tekil aşamayı da geçti (`+1,08` ve `+0,60` puan).
-  - **İkili kombinasyonlarda Response ölçeği belirleyici:** Response içermeyen `Feature + Attention` (`%56,26`, val CE `1,6007`), `Response + Feature` (`%55,60`) ve `Response + Attention` (`%55,82`) ikililerinden hem doğruluk hem kalibrasyon (CE) bakımından üstün kaldı.
-  - **Dinamik ağırlık vs ortalama sabit ağırlık kontrolü:** E6 Dynamic Hybrid’in eğitim kümesindeki ortalama ağırlıklarını sabit kullanan kontrol modeli (`%56,18`, val CE `2,6346`), E6’yı (`%55,94`, val CE `2,6690`) hafifçe geçti. Bu sonuç, eğitimde `%98,60` doğruluğa ulaşmış aşırı güvenli E0 Teacher altında `T=1` entropiye dayalı dinamik ağırlıkların `[0,6973, 0,1514, 0,1514]` çevresinde çok dar bir aralıkta yoğunlaştığını ve E6’nın E5’e (`%55,32`) göre kazancının ağırlık dağılımının ortalamasından kaynaklandığını deneysel olarak gösterdi.
+- **Katman seçimi.** Seed 42’de iki katmanlı E3 (`%58,54`) doğrulamada her iki tekil katmandan daha yüksek doğruluk verdi. Resmî testte yalnızca `stage2` kullanan koşu `%58,71` ile iki katmanlı E3’ün (`%58,38`) önüne geçti.
+- **İkili kombinasyonlar.** `Feature + Attention` (`%56,26`, CE `1,6007`) üç ikili arasında doğrulama doğruluğu en yüksek, çapraz entropisi en düşük koşuydu.
+- **Ortalama ağırlık kontrolü.** E6’nın eğitimde ürettiği ortalama ağırlıkları sabitleyen kontrol, seed 42’de hem doğrulamada (`%56,18` ve `%55,94`) hem resmî testte (`%57,37` ve `%56,58`) dinamik yöntemin önündeydi. Öğretmen güveni ve ortalama ağırlıklar 45.000 eğitim görüntüsünde yeniden hesaplandığında yukarıdaki ölçümlerle birebir eşleşti.
 - **Doğrulama testleri:** Otomatik testler analitik ortalama ağırlık hesabını, 6 ablation tanımının yapılandırmasını ve tamamlanmış koşuların atlanmasını kontrol etti (**toplam 75 test uyarı vermeden geçti**). [Ablation testleri](tests/test_ablation.py)
 
 ## Çoklu Seed Eğitimleri (E1–E6 · `seed=42, 123, 456` · 30 Epoch)
 
 1. **Çoklu seed koşu ve istatistik aracı eklendi.** [multiseed.py](multiseed.py), E1–E6 Student yöntemlerinin tamamını aynı HPO-onaylı `configs/*.yaml` ayarları ve sabit `split_seed=42` veri bölümüyle üç farklı seed (`42`, `123`, `456`) üzerinde eğitip her en iyi checkpoint’i yeniden doğruladı; tüm 18 Student koşusunun özeti `experiments/multiseed/summary.csv` ve `experiments/multiseed/validation_stats.json` dosyalarına kaydedildi. **Toplam 77 otomatik test uyarı vermeden (`-W error`) geçti.** [Multi-seed testleri](tests/test_multiseed.py)
-2. **Üç seed’in tamamı tamamlandı ve doğrulandı.** `seed=123` paketi **211,5 dakikada**, `seed=456` paketi **238,1 dakikada** Apple MPS üzerinde tamamlandı. Toplam 19 ana checkpoint (`checkpoints/teacher_best.pth` + 18 adet `9,2 MB` MobileNetV2 Student checkpoint’i) yeniden yüklenerek doğrulama metrikleriyle birebir eşleştiği doğrulandı (10.000 görüntülük test kümesine henüz dokunulmadı).
+2. **Üç seed tamamlandı.** 18 Student checkpoint’i ve tek Teacher checkpoint’i yeniden yüklenerek kaydedilen en iyi doğrulama metrikleriyle birebir eşleşti. Veri bölümü ve Teacher ağırlıkları Student koşuları boyunca sabit tutuldu.
 
 ### 3-Seed Doğrulama Özeti (`5.000` doğrulama görüntüsü, `30` epoch, `Mean ± Std`)
 
@@ -416,6 +417,7 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 1. **Test evaluator modülü yazıldı.** [src/evaluator.py](src/evaluator.py) içindeki `evaluate()` fonksiyonu modelleri `eval()` ve `@torch.no_grad()` altında çalıştırarak Top-1 Accuracy, Macro Precision, Macro Recall, Macro F1 (`zero_division=0`), Top-5 Accuracy, örnek ağırlıklı Test Cross-Entropy kaybı ve `100×100` karışıklık matrisi (`confusion_matrix`) üretiyor.
 2. **25 checkpoint’in tamamı ilk kez 10.000 görüntülük CIFAR-100 test kümesinde ölçüldü.** Kök dizindeki [evaluate.py](evaluate.py) Apple MPS üzerinde E0 Teacher, `seed=42, 123, 456` için 18 adet E1–E6 Student ve 6 adet Faz 18 ablation checkpoint’ini toplam **92,3 saniyede** değerlendirdi. Koşu bazlı tüm metrikler [test_metrics_per_run.csv](results/test_metrics_per_run.csv), `seed=42` E0–E6 sınıf/karışıklık özeti [test_confusion_summary.json](results/test_confusion_summary.json) ve tam `100×100` matrisler yerelde `experiments/test_eval/confusion_matrices.npz` dosyasına kaydedildi.
+3. **Kayıtlı sonuçlar yeniden ölçüldü.** 25 checkpoint’in resmî test metrikleri ve karışıklık matrisleri birebir eşleşti. Bu checkpoint’ler ve 18 HPO checkpoint’i de 5.000 görüntülük doğrulama bölümünde yeniden ölçüldü. 43 koşunun tamamında kaydedilen en iyi epoch’un doğruluğu ve çapraz entropisi aynı çıktı.
 
 ### Ana Modeller Test Metrikleri (`10.000` CIFAR-100 test görüntüsü)
 
@@ -455,11 +457,29 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 - **Doğrulanan gözlemler:** Dengeli 100 sınıflı test kümesinde Macro Recall değerleri Top-1 Accuracy ile birebir örtüştü. En sık karıştırılan sınıf çiftleri tüm modellerde aynı üst sınıf içindeki yakın kategorilerde yoğunlaştı (`maple_tree ↔ oak_tree`, `girl ↔ woman ↔ baby`, `bus ↔ streetcar`, `dolphin ↔ whale`); `seed=42` 20-üst-sınıf (coarse) test doğruluğu Teacher’da `%85,32`, Baseline’da `%68,76`, Feature KD’de `%71,23`, Attention KD’de `%70,07`, Response KD ve Dynamic Hybrid’de `%70,10`, Fixed Hybrid’de `%69,96` ölçüldü.
 - **Doğrulama testleri:** Otomatik testler analitik Top-1/Top-5, Macro Precision/Recall/F1, `eval()`/`no_grad()` durumu, `100×100` karışıklık matrisi, üst-sınıf doğruluğu ve uçtan uca `evaluate_checkpoints()` akışını doğruladı. **Toplam 81 otomatik test uyarı vermeden (`-W error`) geçti.** [Evaluator testleri](tests/test_evaluator.py)
 
+### ciFAIR-100 ek test değerlendirmesi
+
+ciFAIR-100, CIFAR-100’ün yakın kopyaları değiştirilmiş 10.000 görüntülük test sürümü. Yayımlanan arşiv ve test dosyasının sağlama değerleri doğrulandı. Etiket dizisi resmî test bölümüyle eşleşti ve piksel karşılaştırmasında 927 test görüntüsünün değiştiği görüldü. Resmî testte kullanılan 25 checkpoint, aynı 64×64 değerlendirme dönüşümüyle ve ek eğitim ya da ayar seçimi yapmadan ciFAIR-100’de ölçüldü. [ciFAIR veri yayını](https://cvjena.github.io/cifair/) · [25 koşunun metrikleri](results/cifair100_test_metrics_per_run.csv)
+
+Student satırları `42`, `123` ve `456` seed’lerinin ortalaması ve örnek standart sapmasını gösteriyor. Teacher satırı tek bir checkpoint’e ait. Baseline farkı ciFAIR-100 ortalamaları üzerinden hesaplandı.
+
+| Model | Resmî CIFAR-100 Top-1 | ciFAIR-100 Top-1 | ciFAIR-100 Baseline farkı |
+| --- | ---: | ---: | ---: |
+| E0 · ResNet34 Teacher | %75,96 | %73,02 | — |
+| E1 · MobileNetV2 Baseline | %56,18 ± 0,14 | %52,87 ± 0,21 | — |
+| E2 · Response KD | %57,08 ± 0,34 | %54,01 ± 0,36 | +1,14 puan |
+| E3 · Feature KD | **%58,66 ± 0,32** | **%55,43 ± 0,36** | **+2,55 puan** |
+| E4 · Attention KD | %57,10 ± 0,42 | %54,02 ± 0,35 | +1,14 puan |
+| E5 · Fixed Hybrid | %56,84 ± 0,33 | %53,76 ± 0,24 | +0,89 puan |
+| E6 · Dynamic Hybrid | %56,72 ± 0,28 | %53,64 ± 0,36 | +0,76 puan |
+
+Feature KD, ciFAIR-100’de üç seed’in her birinde en yüksek ana Student doğruluğunu verdi. Fixed Hybrid test ortalamasında Dynamic Hybrid’in `0,12` puan önündeydi. Seed 42’de, dinamik ortalama ağırlıkları sabitleyen kontrol `%54,47`, Dynamic Hybrid `%53,38` doğruluk verdi. Aynı seed’de yalnız `stage2` ile eğitilen ablation koşusu `%55,53`, iki katmanlı E3 `%55,20` doğruluk verdi.
+
 ## Faz 20 · Model Verimliliği Metrikleri
 
 1. **Parametre, dosya boyutu, sıkıştırma oranı ve çıkarım hızı modülü yazıldı.** [src/metrics.py](src/metrics.py) içinde `count_parameters()`, `compression_ratio()`, `parameter_reduction_pct()`, `model_size_mb()`, `knowledge_recovery_rate()` ve Apple MPS senkronizasyonlu `benchmark()` / `benchmark_detailed()` fonksiyonları eklendi.
-2. **Tüm E1–E6 Student checkpoint’lerinin çıkarım eşdeğerliği doğrulandı.** `seed=42` için 6 Student checkpoint’inin tamamı (`student_baseline_seed42.pth` ve `response`/`feature`/`attention`/`hybrid_fixed`/`hybrid_dynamic`) ham `StudentModel` mimarisine adaptörsüz yüklendi; hepsinin **2.351.972 parametre** ve **9,20 MiB (`9.642.507` bayt)** ile birebir özdeş olduğu doğrulandı. `FeatureAdapters` (`28.672` parametre) yalnızca eğitim aşamasında yer alıyor ve çıkarımda sıfır maliyet ekliyor.
-3. **Apple M2 üzerinde MPS ve CPU çıkarım hızları ölçüldü.** `64×64` girdiyle `batch=1` (`200` yineleme, `30` ısınma) ve `batch=32` (`100` yineleme, `30` ısınma) ölçümleri [efficiency_metrics.csv](results/efficiency_metrics.csv) ve [efficiency_metrics.json](results/efficiency_metrics.json) dosyalarına kaydedildi.
+2. **Student mimarisi ve dosya boyutu doğrulandı.** Seed 42’deki altı E1–E6 checkpoint’i adaptörsüz `StudentModel` mimarisine yüklendi. Her biri **2.351.972 parametre** içeriyor ve **9,20 MiB (`9.642.507` bayt)** yer kaplıyor. `FeatureAdapters` bileşeninin 28.672 parametresi yalnızca eğitimde kullanılıyor.
+3. **Apple M2 üzerinde MPS ve CPU ileri geçiş süreleri ölçüldü.** Sentetik `64×64` girdi tensörleri kullanıldı. `batch=1` için 200, `batch=32` için 100 zamanlı yineleme yapıldı. Her ölçümden önce 30 ısınma adımı çalıştırıldı. [CSV ölçümleri](results/efficiency_metrics.csv) · [JSON ölçümleri](results/efficiency_metrics.json)
 
 ### Mimari Boyut ve Sıkıştırma Özeti
 
@@ -477,7 +497,7 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | Apple M2 CPU | 1 | 8,004 ms *(med. 7,846)* | **3,620 ms** *(med. 3,573)* | 124,9 img/s | **276,3 img/s** | **2,21×** |
 | Apple M2 CPU | 32 | 3,517 ms | **0,759 ms** | 284,3 img/s | **1.317,8 img/s** | **4,63×** |
 
-- **Doğrulanan gözlemler:** Tek görüntü (`batch=1`) MPS çıkarımında GPU çekirdek başlatma gecikmesi baskın olduğu için hızlanma `1,23×` seviyesinde kalıyor; işlem yükünün ağırlık kazandığı `batch=32` MPS (`1,57×`) ve özellikle CPU çıkarımında (`2,21×` tek görüntü, `4,63×` toplu iş) MobileNetV2’nin depthwise separable yapısı belirgin hız avantajı sağlıyor.
+- **Tekrar ölçümü.** MobileNetV2 dört koşulda da daha hızlıydı. Batch 1 ve 32 için hızlanma tekrar ölçümünde sırasıyla MPS’te `1,41×` ve `1,54×`, CPU’da `2,22×` ve `5,08×` oldu.
 - **Doğrulama testleri:** Otomatik testler exact parametre sayılarını, sıkıştırma oranını, rehberdeki KRR örneğini (`%60,0`), checkpoint boyutunu ve `benchmark()` / `benchmark_detailed()` çıktılarını doğruladı. **Toplam 84 otomatik test uyarı vermeden (`-W error`) geçti.** [Verimlilik testleri](tests/test_metrics.py)
 
 ## Faz 21 · Nihai Sonuçların Saklanması, `Mean ± Std`, `KRR` ve Grafikler
@@ -505,11 +525,26 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 ![20-Üst-Sınıf Normalize Karışıklık Matrisleri](results/figures/confusion_matrix_coarse.png)
 
-- **Doğrulanan temel araştırma bulguları:**
-  - Beş KD yönteminin tamamı `3` seed test ortalamasında baseline Student’ı (`%56,18 ± 0,14`) geçti; parametre sayısını `9,07×` düşüren MobileNetV2’de Teacher-Baseline farkının (`19,78` puan) en büyük kısmı **Feature KD** ile kapatıldı (**`+2,49` puan, `KRR %12,57 ± 1,09`**) ve aynı zamanda tüm Student yöntemleri arasında en iyi kalibrasyonu (`Test CE 1,5159`) verdi.
-  - **Attention KD (`%57,10`, `KRR %4,67`)** hiçbir ek adaptör parametresi kullanmadan **Response KD (`%57,08`, `KRR %4,58`)** ile başa baş Top-1, daha yüksek Top-5 (`%85,16` vs `%84,91`) ve çok daha düşük Test CE (`1,5748` vs `2,6564`) elde etti.
-  - **Hibrit yöntemler neden tekil Feature KD’nin gerisinde kaldı?** Hem doğrulama hem test sonuçları aynı yapısal nedeni doğruladı: (1) `T=4` Response KL terimi (`~48,5`) ham ölçekte Feature (`~1,0`) ve Attention (`~0,31`) terimlerini bastırarak Student’ı yüksek test CE bölgesine (`2,32–2,58`) çekti ve Feature teriminin etkin katsayısını `λ=2,0`’dan `~0,15–0,33` düzeyine düşürdü; (2) eğitimde `%98,60` doğruluğa ulaşan E0 Teacher’ın `T=1` entropi güven skoru `0,9954` ortalamasında sıkıştığı için Dynamic Hybrid (`%56,72`, `KRR %2,73`) hem Fixed Hybrid’in (`%56,84`, `KRR %3,37`) hem de deneysel ortalama ağırlıklı sabit kontrolün (`seed=42: %57,37` vs Dynamic `%56,58`) gerisinde kaldı.
+- **Feature KD.** Üç seed’in her birinde en yüksek Student test doğruluğunu verdi. Ortalama `+2,49` yüzde puanlık kazanç, Teacher ile Baseline arasındaki farkın `%12,57`’sine karşılık geliyor.
+- **Sabit ve dinamik hibrit.** Dynamic Hybrid, üç seed ortalamasında Fixed Hybrid’den doğrulamada `0,18` puan yüksek, resmî testte `0,13` puan ve ciFAIR-100’de `0,12` puan düşük sonuç verdi. İlk batch’te Response kaybı yaklaşık `48,48`, Feature kaybı `1,00`, Attention kaybı `0,31` olarak ölçüldü. Etkin Feature katsayısı E3’te `2,0`, E5’te `0,33`, E6’da ortalama `0,15` oldu. Karşılaştırılan koşullarda ağırlıklandırma kuralı ve kayıpların etkin ölçekleri birlikte değişti.
+- **Raporlar yeniden üretildi.** Nihai özet CSV/JSON dosyaları, ablation CSV’si ve dört rapor grafiği yeniden üretildiğinde depodaki dosyalarla bayt düzeyinde eşleşti.
 - **Doğrulama testleri:** Otomatik testler `Mean ± Std`, `KRR` hesabını ve uçtan uca CSV/JSON/PNG üretim hattını doğruladı. **Toplam 86 otomatik test uyarı vermeden (`-W error`) geçti.** [Raporlama testleri](tests/test_reporting.py)
+
+### Resmî test bölümünde kalibrasyon ölçümü
+
+19 ana checkpoint için (`1` Teacher ve `18` Student), `T=1` olasılıklarıyla Top-1 ECE ve çok sınıflı Brier skoru hesaplandı. ECE, güven ile doğruluk arasındaki farkı 15 eşit genişlikli güven aralığında ölçüyor. Brier skoru, sınıf olasılıkları ile gerçek etiketten türetilen hedef olasılıklar arasındaki kare farkları sınıflar boyunca topluyor ve örnekler üzerinde ortalıyor. Tablodaki Student değerleri üç seed ortalaması. [Checkpoint bazında ölçümler](results/cifar100_calibration_15bins.csv) · [ECE yöntemi](https://proceedings.mlr.press/v70/guo17a.html)
+
+| Model | Test çapraz entropisi ↓ | ECE ↓ | Brier skoru ↓ |
+| --- | ---: | ---: | ---: |
+| E0 · Teacher | 1,4003 | %15,73 | 0,3891 |
+| E1 · Baseline | 1,6067 | **%5,80** | 0,5712 |
+| E2 · Response KD | 2,6564 | %27,30 | 0,6731 |
+| E3 · Feature KD | **1,5159** | %6,45 | **0,5426** |
+| E4 · Attention KD | 1,5748 | %6,54 | 0,5593 |
+| E5 · Fixed Hybrid | 2,3213 | %23,32 | 0,6450 |
+| E6 · Dynamic Hybrid | 2,5776 | %26,65 | 0,6714 |
+
+Student modelleri arasında en düşük çapraz entropi ve Brier skoru Feature KD’ye, en düşük 15 aralıklı ECE Baseline’a ait.
 
 ## Faz 22 · Explainable AI: Grad-CAM Karşılaştırması
 
@@ -536,26 +571,26 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 ![200 Test Görüntüsünde Teacher-Student Grad-CAM Hizalaması](results/figures/gradcam_alignment.png)
 
-- **Doğrulanan açıklayıcı gözlemler:** Ara katmanları doğrudan denetleyen **Attention KD (`Cosine 0,4843`)** ve **Feature KD (`Pearson 0,1513`)**, Teacher’ın `stage2` uzamsal odağına en yakın Student temsillerini üretti. Response KL ölçeğinin baskın olduğu **Fixed Hybrid (`0,4082`)** ve **Dynamic Hybrid (`0,3768`)** modellerinde `stage2` uzamsal odak benzerliği düşerken görüntü-arası varyans arttı (bazı örneklerde pozitif `stage2` ReLU Grad-CAM sinyali tamamen söndü). Rehberde belirtildiği üzere Grad-CAM benzerliği karar mekanizmalarının özdeşliğini kanıtlamaz; sınıflandırma metriklerini destekleyen açıklayıcı analiz olarak yorumlanmalıdır.
+- **Ölçülen harita benzerliği.** 200 görüntüde en yüksek Student kosinüs ortalaması Attention KD’de (`0,4843`), Pearson ortalaması Feature KD’de (`0,1513`) ölçüldü. Bu değerler aynı hedef sınıf için `stage2` haritalarının uzamsal hizalamasını gösteriyor. İki CSV, özet JSON ve iki Grad-CAM grafiği yeniden üretildiğinde depodaki dosyalarla birebir eşleşti.
 - **Doğrulama testleri:** Otomatik testler Teacher ve Student için `(64, 64)` sonlu `[0, 1]` Grad-CAM çıktısını, `@torch.no_grad()` içinden güvenli çağrımı, gradyan temizliğini, benzerlik metriklerini ve 4 kategori seçim mantığını doğruladı. **Toplam 91 otomatik test uyarı vermeden (`-W error`) geçti.** [Explainability testleri](tests/test_explainability.py)
 
 ## Faz 23 · Donanım Yönetimi ve Ölçülen Kaynak Kullanımı
 
-1. **8 GB RAM uyumlu bellek kuralları tüm eğitim boyunca korundu.** Tüm deneyler **Apple M2 (`16 GB` birleşik bellek, macOS arm64, PyTorch `2.16.0`, `mps`)** üzerinde `batch_size=32`, `image_size=64×64`, `num_workers=0`, `pin_memory=False`, `float32`, dondurulmuş Teacher (`@torch.no_grad()`) ve sırayla tek model eğitimi kurallarıyla çalıştırıldı; bellek taşması (OOM) veya `NaN`/`Inf` kaybı yaşanmadı.
-2. **Eğitim adımı MPS bellek ayak izi tüm yöntemler için ölçüldü.** [src/hardware_report.py](src/hardware_report.py), AdamW momentum/varyans tamponları oluştuktan sonraki gerçek eğitim adımı MPS bellek tüketimini ve 43 eğitimin kesin süre/epoch toplamlarını [hardware_summary.json](results/hardware_summary.json) ile [hardware_summary.csv](results/hardware_summary.csv) dosyalarına kaydetti.
+1. **Eğitimler 16 GiB birleşik belleğe sahip Apple M2’de tamamlandı.** macOS arm64, PyTorch `2.16.0` ve MPS kullanıldı. Tam eğitimler `64×64` giriş, `batch_size=32`, `num_workers=0`, `pin_memory=False` ve `float32` ile sırayla çalıştırıldı. Bilgi aktarımı koşularında Teacher donduruldu.
+2. **MPS bellek ölçümü iki sentetik optimizer adımında alındı.** Aşağıdaki değerler, geri yayılım ve AdamW güncellemesinden hemen sonra örneklenen en yüksek MPS tensör ve sürücü bellek değerlerini gösteriyor. Ölçüm kapsamı bu iki adım ve 16 GiB donanımla sınırlı. Eğitim süreleri `history.csv` dosyalarındaki epoch süreleri toplanarak hesaplandı. [Ölçüm kodu](src/hardware_report.py) · [JSON raporu](results/hardware_summary.json) · [CSV raporu](results/hardware_summary.csv)
 
 ### Eğitim Adımı MPS Bellek Kullanımı (AdamW Durumları Dahil)
 
-| Yöntem | Batch boyutu | MPS ayrılan tensör belleği | MPS sürücü belleği |
+| Yöntem | Batch boyutu | MPS ayrılan tensör belleği (MiB) | MPS sürücü belleği (MiB) |
 | --- | ---: | ---: | ---: |
-| `teacher` (ResNet34) | 32 | 335,15 MB | 515,30 MB |
-| `baseline` (MobileNetV2) | 32 | 40,83 MB | 494,09 MB |
-| `response` (Student + frozen Teacher) | 32 | 123,99 MB | 1.270,27 MB |
-| `feature` (Student + Teacher + Adapters) | 32 | 125,43 MB | 1.182,39 MB |
-| `attention` (Student + frozen Teacher) | 32 | 125,24 MB | 1.182,27 MB |
-| `hybrid_fixed` (Student + Teacher + Adapters) | 32 | 125,43 MB | 1.182,39 MB |
-| `hybrid_dynamic` (Student + Teacher + Adapters) | 32 | 125,68 MB | 1.190,39 MB |
-| `hybrid_dynamic` (düşük bellek yedeği) | 16 | 123,70 MB | 1.190,42 MB |
+| `teacher` (ResNet34) | 32 | 335,15 | 515,30 |
+| `baseline` (MobileNetV2) | 32 | 40,83 | 494,09 |
+| `response` (Student + Teacher) | 32 | 123,99 | 1.270,27 |
+| `feature` (Student + Teacher + Adapters) | 32 | 125,43 | 1.182,39 |
+| `attention` (Student + Teacher) | 32 | 125,24 | 1.182,27 |
+| `hybrid_fixed` (Student + Teacher + Adapters) | 32 | 125,43 | 1.182,39 |
+| `hybrid_dynamic` (Student + Teacher + Adapters) | 32 | 125,68 | 1.190,39 |
+| `hybrid_dynamic` (Student + Teacher + Adapters) | 16 | 123,70 | 1.190,42 |
 
 ### Ölçülen Toplam Eğitim Süreleri (`43` Eğitim, `930` Epoch)
 
@@ -570,7 +605,7 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | Çoklu Seed · E1–E6 (`seed=456`) | 6 | 180 | 237,3 dk (3,95 sa) | 79,1 s |
 | **Toplam** | **43** | **930** | **1.198,4 dk (19,97 sa)** | **77,3 s** |
 
-- Rehberde `6 × 3 × 30 = 540` Student epoch için `3,0 dk/epoch` varsayımıyla öngörülen `27,0` saatlik bütçe, Apple M2 MPS üzerinde gerçekte **`11,14` saat (`1,24 dk/epoch`)** olarak gerçekleşti; tüm KD yöntemleri `~125 MB` ayrılan tensör belleği ve `~1,2 GB` MPS sürücü belleğiyle 8 GB RAM kısıtının altında kaldı.
+E1–E6’nın üç seed’deki 540 epoch’u toplam **11,14 saat** sürdü. Ortalama epoch süresi **1,24 dakika** oldu.
 
 ## Faz 24–25 · Uygulama Özeti ve Master Checklist (`25/25`)
 
@@ -611,14 +646,13 @@ Rehberdeki 6 uygulama aşaması (Altyapı ve veri → Teacher ve Baseline → Kn
 - [x] Grad-CAM karşılaştırması (`8` vaka + `200` görüntü hizalaması, [src/explainability.py](src/explainability.py), [results/figures/gradcam_comparison.png](results/figures/gradcam_comparison.png))
 - [x] Nihai sonuçların saklanması (`Mean ± Std`, `KRR`, `6` grafik, CSV/JSON raporlar, [src/reporting.py](src/reporting.py), [results/final_results_summary.json](results/final_results_summary.json))
 
-**Son doğrulama:** Tüm modüller, raporlama araçları ve canlı tarayıcı demosu için **94 otomatik test** `python -m pytest -q -W error` ile uyarı vermeden geçti.
+Tüm modüller, raporlama araçları ve canlı tarayıcı demosu için **94 otomatik test** `python -m pytest -q -W error` ile geçti. Depoda kod, yapılandırmalar ve sonuç tabloları yer alıyor. Tam değerlendirme ve demo yerel CIFAR-100 verisini ve checkpoint’leri kullanıyor. Eğitim geçmişleri de yerelde saklanıyor. [Git dışlama kuralları](.gitignore)
 
 ## Canlı Tarayıcı Demosu (Localhost)
 
-Eğitilmiş yerel checkpoint’lerle (`checkpoints/feature_seed123.pth`, diğer Student modelleri ve `checkpoints/teacher_best.pth`) 10.000 görüntülük görülmemiş CIFAR-100 test kümesi üzerinde sunum ve canlı inceleme yapmak için ek paket kurmadan [demo.py](demo.py) çalıştırılabilir:
+[demo.py](demo.py), CIFAR-100’ün resmî test bölümünden seçilen görüntülerde eğitilmiş yerel checkpoint’lerle canlı tahmin çalıştırıyor. Depo kökünden başlatıldı.
 
 ```bash
-cd /Users/omerfarukozturk/Desktop/DL-Dynamic-Hybrid-Knowledge-Distillation
 source .venv/bin/activate
 python demo.py
 ```
@@ -627,4 +661,4 @@ Komut çalıştırıldığında yerel sunucu **`http://127.0.0.1:8000`** adresin
 
 - **Sunum galerisi:** Açık tema, iki sütunlu yerleşim; sol panelde Faz 22’den **Öne Çıkanlar**, **Rastgele 12** görsel galerisi ve yalnızca metinden oluşan kaydırılabilir **100 Sınıf** listesi (sınıfa tıklayınca o sınıftan rastgele test örneği çalışır; klavyede `← / →` ok tuşlarıyla da geçiş desteklenir).
 - **Desteklenen modlar:** Üst çubuktaki tek tık geçişli `5 Model`, `Tek Student (Feature KD · 9,20 MiB)` ve `Tüm 7 Model` görünümleri ile `Grad-CAM` anahtarı.
-- **Canlı çıktılar:** Gerçek sınıf / üst-sınıf bilgisi, model başına `DOĞRU / TOP-5'TE / YANLIŞ` rozeti, Top-5 tahmin olasılık çubukları, gerçek çıkarım süresi (`ms`) ve `stage2` Grad-CAM ısı haritası. [Demo testleri](tests/test_demo.py)
+- **Canlı çıktılar.** Gerçek sınıf ve üst-sınıf bilgisi, model başına Top-5 olasılıkları, çıkarım süresi (`ms`) ve tahmin edilen sınıf için `stage2` Grad-CAM haritası gösteriliyor. Demo, Feature KD için `seed=123`, diğer Student’lar için `seed=42` checkpoint’lerini kullanıyor. Chrome’da 5, 1 ve 7 model görünümleri, galeri ve ısı haritaları doğrulandı. [Demo testleri](tests/test_demo.py)
