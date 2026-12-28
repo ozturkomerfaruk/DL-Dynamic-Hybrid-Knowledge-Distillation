@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 18 ve çoklu seed eğitimleri (`seed=42, 123, 456`) tamamlandı — Faz 19 test değerlendirmesine hazır.** E1–E6 için 3 farklı seed ile toplam 18 adet 30 epoch Student modeli ve 6 kapsamlı Faz 18 ablation deneyi Apple MPS üzerinde tamamlanıp checkpoint yeniden yükleme doğrulamasından geçti (10.000 görüntülük test kümesine hâlâ dokunulmadı). Üç seed doğrulama ortalamasında tüm 5 bilgi aktarımı yöntemi baseline’ı (`%55,02 ± 0,41`) geçti; en yüksek başarımı **Feature KD (`%57,99 ± 0,48`)** ve ikinci sırayı **Attention KD (`%56,41 ± 0,37`)** aldı. **77 otomatik test geçti.**
+**Faz 19 tamamlandı — 25 eğitilmiş checkpoint ilk kez 10.000 görüntülük CIFAR-100 test kümesinde değerlendirildi.** [src/evaluator.py](src/evaluator.py) ve [evaluate.py](evaluate.py) ile E0 Teacher (`%75,96` Top-1, `%94,00` Top-5, `0,7590` Macro-F1), 18 adet çoklu seed Student (`E1–E6`, `seed=42, 123, 456`) ve 6 adet Faz 18 ablation modeli için Top-1, Macro Precision/Recall/F1, Top-5, Test CE ve `100×100` karışıklık matrisleri hesaplanıp [test_metrics_per_run.csv](results/test_metrics_per_run.csv) dosyasına kaydedildi. Üç seed’in tamamında en yüksek test başarımını **Feature KD (`%58,38–%59,01`)** elde etti. **81 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -22,6 +22,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Teacher nasıl eğitiliyor ve en iyi ağırlıklar nasıl yükleniyor? | [src/train_teacher.py](src/train_teacher.py), [configs/teacher.yaml](configs/teacher.yaml) |
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
 | Yedi yöntem tek eğitim, HPO, ablation ve çoklu seed hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO](hpo.py), [Ablation](ablation.py), [Multi-seed](multiseed.py) |
+| Test kümesi değerlendirmesi ve sınıflandırma metrikleri nerede? | [Test evaluator](src/evaluator.py), [Test CLI](evaluate.py), [Test sonuçları](results/test_metrics_per_run.csv) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -405,3 +406,46 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 | E6 | `hybrid_dynamic` | %55,94 | %57,12 | %55,18 | **%56,08 ± 0,98** | 2,6239 ± 0,0420 | +1,06 puan |
 
 - **3-seed kararlılık gözlemleri:** Beş bilgi aktarımı yönteminin tamamı üç seed ortalamasında baseline’ı (`%55,02 ± 0,41`) geçti. Feature KD (`%57,99 ± 0,48`) tüm üç seed’de birinci oldu ve en düşük doğrulama Cross-Entropy kaybını (`1,5548 ± 0,0142`) korudu. Attention KD (`%56,41 ± 0,37`) ek adaptör parametresi olmadan ikinci sırayı ve en düşük seed-arası varyansı verdi. Dynamic Hybrid (`%56,08 ± 0,98`), Fixed Hybrid’i (`%55,90 ± 0,50`) ortalamada `+0,18` puan geçerek Response KD ile aynı ortalamaya ulaştı ancak en yüksek seed-arası değişkenliği gösterdi.
+
+## Faz 19 · Classification Metrikleri ve Test Değerlendirmesi
+
+1. **Test evaluator modülü yazıldı.** [src/evaluator.py](src/evaluator.py) içindeki `evaluate()` fonksiyonu modelleri `eval()` ve `@torch.no_grad()` altında çalıştırarak Top-1 Accuracy, Macro Precision, Macro Recall, Macro F1 (`zero_division=0`), Top-5 Accuracy, örnek ağırlıklı Test Cross-Entropy kaybı ve `100×100` karışıklık matrisi (`confusion_matrix`) üretiyor.
+2. **25 checkpoint’in tamamı ilk kez 10.000 görüntülük CIFAR-100 test kümesinde ölçüldü.** Kök dizindeki [evaluate.py](evaluate.py) Apple MPS üzerinde E0 Teacher, `seed=42, 123, 456` için 18 adet E1–E6 Student ve 6 adet Faz 18 ablation checkpoint’ini toplam **92,3 saniyede** değerlendirdi. Koşu bazlı tüm metrikler [test_metrics_per_run.csv](results/test_metrics_per_run.csv), `seed=42` E0–E6 sınıf/karışıklık özeti [test_confusion_summary.json](results/test_confusion_summary.json) ve tam `100×100` matrisler yerelde `experiments/test_eval/confusion_matrices.npz` dosyasına kaydedildi.
+
+### Ana Modeller Test Metrikleri (`10.000` CIFAR-100 test görüntüsü)
+
+| Deney | Yöntem | Seed | Top-1 Acc | Top-5 Acc | Macro Precision | Macro Recall | Macro F1 | Test CE |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| E0 | `teacher` (ResNet34) | 42 | **%75,96** | **%94,00** | 0,7611 | 0,7596 | **0,7590** | **1,4003** |
+| E1 | `baseline` | 42 | %56,02 | %84,33 | 0,5583 | 0,5602 | 0,5565 | 1,6020 |
+| E1 | `baseline` | 123 | %56,29 | %84,74 | 0,5597 | 0,5629 | 0,5593 | 1,6016 |
+| E1 | `baseline` | 456 | %56,22 | %84,19 | 0,5629 | 0,5622 | 0,5592 | 1,6167 |
+| E2 | `response` | 42 | %56,87 | %84,83 | 0,5631 | 0,5687 | 0,5621 | 2,6582 |
+| E2 | `response` | 123 | %57,47 | %85,24 | 0,5723 | 0,5747 | 0,5703 | 2,6390 |
+| E2 | `response` | 456 | %56,91 | %84,66 | 0,5693 | 0,5691 | 0,5651 | 2,6719 |
+| E3 | `feature` | 42 | **%58,38** | **%86,18** | **0,5836** | **0,5838** | **0,5809** | **1,5205** |
+| E3 | `feature` | 123 | **%59,01** | **%85,91** | **0,5894** | **0,5901** | **0,5875** | **1,5027** |
+| E3 | `feature` | 456 | **%58,60** | **%85,54** | **0,5879** | **0,5860** | **0,5830** | **1,5245** |
+| E4 | `attention` | 42 | %57,17 | %85,28 | 0,5714 | 0,5717 | 0,5685 | 1,5964 |
+| E4 | `attention` | 123 | %57,48 | %85,35 | 0,5750 | 0,5748 | 0,5720 | 1,5574 |
+| E4 | `attention` | 456 | %56,65 | %84,86 | 0,5671 | 0,5665 | 0,5641 | 1,5706 |
+| E5 | `hybrid_fixed` | 42 | %57,20 | %84,42 | 0,5683 | 0,5720 | 0,5661 | 2,3676 |
+| E5 | `hybrid_fixed` | 123 | %56,78 | %85,01 | 0,5645 | 0,5678 | 0,5640 | 2,3104 |
+| E5 | `hybrid_fixed` | 456 | %56,55 | %84,95 | 0,5632 | 0,5655 | 0,5616 | 2,2859 |
+| E6 | `hybrid_dynamic` | 42 | %56,58 | %84,91 | 0,5595 | 0,5658 | 0,5592 | 2,5979 |
+| E6 | `hybrid_dynamic` | 123 | %57,04 | %85,21 | 0,5668 | 0,5704 | 0,5652 | 2,5646 |
+| E6 | `hybrid_dynamic` | 456 | %56,53 | %84,57 | 0,5634 | 0,5653 | 0,5616 | 2,5702 |
+
+### Faz 18 Ablation Modelleri Test Metrikleri (`seed=42`, `10.000` test görüntüsü)
+
+| Grup | Koşu | Top-1 Acc | Top-5 Acc | Macro F1 | Test CE |
+| --- | --- | ---: | ---: | ---: | ---: |
+| İkili | `ablation_response_feature_seed42` | %56,65 | %84,95 | 0,5600 | 2,4910 |
+| İkili | `ablation_response_attention_seed42` | %56,91 | %85,03 | 0,5634 | 2,4838 |
+| İkili | `ablation_feature_attention_seed42` | %57,16 | %85,02 | 0,5673 | 1,5717 |
+| Aşama | `ablation_feature_stage2_seed42` | **%58,71** | %85,89 | **0,5839** | 1,5455 |
+| Aşama | `ablation_feature_stage3_seed42` | %58,34 | **%86,39** | 0,5801 | **1,5042** |
+| Ortalama kontrol | `ablation_dynamic_mean_fixed_seed42` | %57,37 | %85,25 | 0,5678 | 2,5176 |
+
+- **Doğrulanan gözlemler:** Dengeli 100 sınıflı test kümesinde Macro Recall değerleri Top-1 Accuracy ile birebir örtüştü. En sık karıştırılan sınıf çiftleri tüm modellerde aynı üst sınıf içindeki yakın kategorilerde yoğunlaştı (`maple_tree ↔ oak_tree`, `girl ↔ woman ↔ baby`, `bus ↔ streetcar`, `dolphin ↔ whale`); `seed=42` 20-üst-sınıf (coarse) test doğruluğu Teacher’da `%85,32`, Baseline’da `%68,76`, Feature KD’de `%71,23`, Attention KD’de `%70,07`, Response KD ve Dynamic Hybrid’de `%70,10`, Fixed Hybrid’de `%69,96` ölçüldü.
+- **Doğrulama testleri:** Otomatik testler analitik Top-1/Top-5, Macro Precision/Recall/F1, `eval()`/`no_grad()` durumu, `100×100` karışıklık matrisi, üst-sınıf doğruluğu ve uçtan uca `evaluate_checkpoints()` akışını doğruladı. **Toplam 81 otomatik test uyarı vermeden (`-W error`) geçti.** [Evaluator testleri](tests/test_evaluator.py)

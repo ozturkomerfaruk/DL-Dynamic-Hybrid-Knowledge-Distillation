@@ -1,0 +1,926 @@
+{
+  "teacher_best": {
+    "best_classes": [
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.96
+      },
+      {
+        "class_id": 76,
+        "class_name": "skyscraper",
+        "recall": 0.95
+      },
+      {
+        "class_id": 75,
+        "class_name": "skunk",
+        "recall": 0.94
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.93
+      },
+      {
+        "class_id": 39,
+        "class_name": "keyboard",
+        "recall": 0.92
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 98,
+        "class_name": "woman",
+        "recall": 0.48
+      },
+      {
+        "class_id": 35,
+        "class_name": "girl",
+        "recall": 0.48
+      },
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.52
+      },
+      {
+        "class_id": 11,
+        "class_name": "boy",
+        "recall": 0.52
+      },
+      {
+        "class_id": 46,
+        "class_name": "man",
+        "recall": 0.54
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 52,
+        "true_name": "oak_tree",
+        "pred_id": 47,
+        "pred_name": "maple_tree",
+        "count": 25
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 18
+      },
+      {
+        "true_id": 98,
+        "true_name": "woman",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 16
+      },
+      {
+        "true_id": 98,
+        "true_name": "woman",
+        "pred_id": 46,
+        "pred_name": "man",
+        "count": 14
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 13
+      },
+      {
+        "true_id": 10,
+        "true_name": "bowl",
+        "pred_id": 61,
+        "pred_name": "plate",
+        "count": 13
+      },
+      {
+        "true_id": 30,
+        "true_name": "dolphin",
+        "pred_id": 73,
+        "pred_name": "shark",
+        "count": 13
+      },
+      {
+        "true_id": 2,
+        "true_name": "baby",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 12
+      },
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 12
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 46,
+        "pred_name": "man",
+        "count": 12
+      }
+    ],
+    "experiment": "E0",
+    "method": "teacher",
+    "accuracy": 0.7596,
+    "coarse_accuracy": 0.8532
+  },
+  "student_baseline_seed42": {
+    "best_classes": [
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.91
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.89
+      },
+      {
+        "class_id": 94,
+        "class_name": "wardrobe",
+        "recall": 0.87
+      },
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.86
+      },
+      {
+        "class_id": 76,
+        "class_name": "skyscraper",
+        "recall": 0.84
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.12
+      },
+      {
+        "class_id": 50,
+        "class_name": "mouse",
+        "recall": 0.24
+      },
+      {
+        "class_id": 93,
+        "class_name": "turtle",
+        "recall": 0.25
+      },
+      {
+        "class_id": 11,
+        "class_name": "boy",
+        "recall": 0.26
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.27
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 27
+      },
+      {
+        "true_id": 61,
+        "true_name": "plate",
+        "pred_id": 22,
+        "pred_name": "clock",
+        "count": 18
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 17
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 16
+      },
+      {
+        "true_id": 99,
+        "true_name": "worm",
+        "pred_id": 78,
+        "pred_name": "snake",
+        "count": 16
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 16
+      },
+      {
+        "true_id": 13,
+        "true_name": "bus",
+        "pred_id": 81,
+        "pred_name": "streetcar",
+        "count": 15
+      },
+      {
+        "true_id": 73,
+        "true_name": "shark",
+        "pred_id": 30,
+        "pred_name": "dolphin",
+        "count": 14
+      },
+      {
+        "true_id": 98,
+        "true_name": "woman",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 14
+      },
+      {
+        "true_id": 50,
+        "true_name": "mouse",
+        "pred_id": 74,
+        "pred_name": "shrew",
+        "count": 14
+      }
+    ],
+    "experiment": "E1",
+    "method": "baseline",
+    "accuracy": 0.5602,
+    "coarse_accuracy": 0.6876
+  },
+  "response_seed42": {
+    "best_classes": [
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.9
+      },
+      {
+        "class_id": 68,
+        "class_name": "road",
+        "recall": 0.89
+      },
+      {
+        "class_id": 94,
+        "class_name": "wardrobe",
+        "recall": 0.89
+      },
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.89
+      },
+      {
+        "class_id": 56,
+        "class_name": "palm_tree",
+        "recall": 0.86
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 72,
+        "class_name": "seal",
+        "recall": 0.15
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.17
+      },
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.18
+      },
+      {
+        "class_id": 35,
+        "class_name": "girl",
+        "recall": 0.22
+      },
+      {
+        "class_id": 3,
+        "class_name": "bear",
+        "recall": 0.23
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 25
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 22
+      },
+      {
+        "true_id": 61,
+        "true_name": "plate",
+        "pred_id": 22,
+        "pred_name": "clock",
+        "count": 20
+      },
+      {
+        "true_id": 50,
+        "true_name": "mouse",
+        "pred_id": 74,
+        "pred_name": "shrew",
+        "count": 20
+      },
+      {
+        "true_id": 13,
+        "true_name": "bus",
+        "pred_id": 81,
+        "pred_name": "streetcar",
+        "count": 20
+      },
+      {
+        "true_id": 26,
+        "true_name": "crab",
+        "pred_id": 45,
+        "pred_name": "lobster",
+        "count": 17
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 17
+      },
+      {
+        "true_id": 59,
+        "true_name": "pine_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 16
+      },
+      {
+        "true_id": 25,
+        "true_name": "couch",
+        "pred_id": 5,
+        "pred_name": "bed",
+        "count": 15
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 15
+      }
+    ],
+    "experiment": "E2",
+    "method": "response",
+    "accuracy": 0.5687,
+    "coarse_accuracy": 0.701
+  },
+  "feature_seed42": {
+    "best_classes": [
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.9
+      },
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.88
+      },
+      {
+        "class_id": 68,
+        "class_name": "road",
+        "recall": 0.88
+      },
+      {
+        "class_id": 94,
+        "class_name": "wardrobe",
+        "recall": 0.87
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.85
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.18
+      },
+      {
+        "class_id": 50,
+        "class_name": "mouse",
+        "recall": 0.24
+      },
+      {
+        "class_id": 72,
+        "class_name": "seal",
+        "recall": 0.27
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.3
+      },
+      {
+        "class_id": 44,
+        "class_name": "lizard",
+        "recall": 0.3
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 19
+      },
+      {
+        "true_id": 96,
+        "true_name": "willow_tree",
+        "pred_id": 47,
+        "pred_name": "maple_tree",
+        "count": 19
+      },
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 18
+      },
+      {
+        "true_id": 61,
+        "true_name": "plate",
+        "pred_id": 22,
+        "pred_name": "clock",
+        "count": 17
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 16
+      },
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 96,
+        "pred_name": "willow_tree",
+        "count": 16
+      },
+      {
+        "true_id": 30,
+        "true_name": "dolphin",
+        "pred_id": 95,
+        "pred_name": "whale",
+        "count": 16
+      },
+      {
+        "true_id": 59,
+        "true_name": "pine_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 16
+      },
+      {
+        "true_id": 98,
+        "true_name": "woman",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 15
+      },
+      {
+        "true_id": 25,
+        "true_name": "couch",
+        "pred_id": 5,
+        "pred_name": "bed",
+        "count": 15
+      }
+    ],
+    "experiment": "E3",
+    "method": "feature",
+    "accuracy": 0.5838,
+    "coarse_accuracy": 0.7123
+  },
+  "attention_seed42": {
+    "best_classes": [
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.88
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.87
+      },
+      {
+        "class_id": 68,
+        "class_name": "road",
+        "recall": 0.87
+      },
+      {
+        "class_id": 60,
+        "class_name": "plain",
+        "recall": 0.84
+      },
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.83
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.15
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.23
+      },
+      {
+        "class_id": 44,
+        "class_name": "lizard",
+        "recall": 0.25
+      },
+      {
+        "class_id": 35,
+        "class_name": "girl",
+        "recall": 0.28
+      },
+      {
+        "class_id": 93,
+        "class_name": "turtle",
+        "recall": 0.29
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 24
+      },
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 22
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 20
+      },
+      {
+        "true_id": 96,
+        "true_name": "willow_tree",
+        "pred_id": 47,
+        "pred_name": "maple_tree",
+        "count": 18
+      },
+      {
+        "true_id": 13,
+        "true_name": "bus",
+        "pred_id": 81,
+        "pred_name": "streetcar",
+        "count": 18
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 17
+      },
+      {
+        "true_id": 30,
+        "true_name": "dolphin",
+        "pred_id": 95,
+        "pred_name": "whale",
+        "count": 17
+      },
+      {
+        "true_id": 52,
+        "true_name": "oak_tree",
+        "pred_id": 59,
+        "pred_name": "pine_tree",
+        "count": 15
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 46,
+        "pred_name": "man",
+        "count": 15
+      },
+      {
+        "true_id": 61,
+        "true_name": "plate",
+        "pred_id": 22,
+        "pred_name": "clock",
+        "count": 15
+      }
+    ],
+    "experiment": "E4",
+    "method": "attention",
+    "accuracy": 0.5717,
+    "coarse_accuracy": 0.7007
+  },
+  "hybrid_fixed_seed42": {
+    "best_classes": [
+      {
+        "class_id": 94,
+        "class_name": "wardrobe",
+        "recall": 0.88
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.88
+      },
+      {
+        "class_id": 68,
+        "class_name": "road",
+        "recall": 0.88
+      },
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.87
+      },
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.86
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.17
+      },
+      {
+        "class_id": 50,
+        "class_name": "mouse",
+        "recall": 0.22
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.23
+      },
+      {
+        "class_id": 72,
+        "class_name": "seal",
+        "recall": 0.24
+      },
+      {
+        "class_id": 93,
+        "class_name": "turtle",
+        "recall": 0.26
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 25
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 18
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 17
+      },
+      {
+        "true_id": 46,
+        "true_name": "man",
+        "pred_id": 11,
+        "pred_name": "boy",
+        "count": 16
+      },
+      {
+        "true_id": 92,
+        "true_name": "tulip",
+        "pred_id": 54,
+        "pred_name": "orchid",
+        "count": 16
+      },
+      {
+        "true_id": 61,
+        "true_name": "plate",
+        "pred_id": 22,
+        "pred_name": "clock",
+        "count": 16
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 16
+      },
+      {
+        "true_id": 50,
+        "true_name": "mouse",
+        "pred_id": 74,
+        "pred_name": "shrew",
+        "count": 16
+      },
+      {
+        "true_id": 98,
+        "true_name": "woman",
+        "pred_id": 35,
+        "pred_name": "girl",
+        "count": 16
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 46,
+        "pred_name": "man",
+        "count": 15
+      }
+    ],
+    "experiment": "E5",
+    "method": "hybrid_fixed",
+    "accuracy": 0.572,
+    "coarse_accuracy": 0.6996
+  },
+  "hybrid_dynamic_seed42": {
+    "best_classes": [
+      {
+        "class_id": 68,
+        "class_name": "road",
+        "recall": 0.92
+      },
+      {
+        "class_id": 53,
+        "class_name": "orange",
+        "recall": 0.89
+      },
+      {
+        "class_id": 94,
+        "class_name": "wardrobe",
+        "recall": 0.88
+      },
+      {
+        "class_id": 82,
+        "class_name": "sunflower",
+        "recall": 0.87
+      },
+      {
+        "class_id": 48,
+        "class_name": "motorcycle",
+        "recall": 0.86
+      }
+    ],
+    "worst_classes": [
+      {
+        "class_id": 55,
+        "class_name": "otter",
+        "recall": 0.13
+      },
+      {
+        "class_id": 72,
+        "class_name": "seal",
+        "recall": 0.16
+      },
+      {
+        "class_id": 3,
+        "class_name": "bear",
+        "recall": 0.2
+      },
+      {
+        "class_id": 80,
+        "class_name": "squirrel",
+        "recall": 0.2
+      },
+      {
+        "class_id": 44,
+        "class_name": "lizard",
+        "recall": 0.25
+      }
+    ],
+    "top_confused_pairs": [
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 2,
+        "pred_name": "baby",
+        "count": 21
+      },
+      {
+        "true_id": 47,
+        "true_name": "maple_tree",
+        "pred_id": 52,
+        "pred_name": "oak_tree",
+        "count": 19
+      },
+      {
+        "true_id": 35,
+        "true_name": "girl",
+        "pred_id": 98,
+        "pred_name": "woman",
+        "count": 19
+      },
+      {
+        "true_id": 96,
+        "true_name": "willow_tree",
+        "pred_id": 47,
+        "pred_name": "maple_tree",
+        "count": 18
+      },
+      {
+        "true_id": 30,
+        "true_name": "dolphin",
+        "pred_id": 95,
+        "pred_name": "whale",
+        "count": 18
+      },
+      {
+        "true_id": 95,
+        "true_name": "whale",
+        "pred_id": 30,
+        "pred_name": "dolphin",
+        "count": 17
+      },
+      {
+        "true_id": 46,
+        "true_name": "man",
+        "pred_id": 11,
+        "pred_name": "boy",
+        "count": 16
+      },
+      {
+        "true_id": 25,
+        "true_name": "couch",
+        "pred_id": 5,
+        "pred_name": "bed",
+        "count": 16
+      },
+      {
+        "true_id": 13,
+        "true_name": "bus",
+        "pred_id": 81,
+        "pred_name": "streetcar",
+        "count": 16
+      },
+      {
+        "true_id": 11,
+        "true_name": "boy",
+        "pred_id": 46,
+        "pred_name": "man",
+        "count": 16
+      }
+    ],
+    "experiment": "E6",
+    "method": "hybrid_dynamic",
+    "accuracy": 0.5658,
+    "coarse_accuracy": 0.701
+  }
+}
