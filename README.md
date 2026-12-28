@@ -10,7 +10,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 
 ## Depoda şu anda ne çalışıyor?
 
-**Faz 19 tamamlandı — 25 eğitilmiş checkpoint ilk kez 10.000 görüntülük CIFAR-100 test kümesinde değerlendirildi.** [src/evaluator.py](src/evaluator.py) ve [evaluate.py](evaluate.py) ile E0 Teacher (`%75,96` Top-1, `%94,00` Top-5, `0,7590` Macro-F1), 18 adet çoklu seed Student (`E1–E6`, `seed=42, 123, 456`) ve 6 adet Faz 18 ablation modeli için Top-1, Macro Precision/Recall/F1, Top-5, Test CE ve `100×100` karışıklık matrisleri hesaplanıp [test_metrics_per_run.csv](results/test_metrics_per_run.csv) dosyasına kaydedildi. Üç seed’in tamamında en yüksek test başarımını **Feature KD (`%58,38–%59,01`)** elde etti. **81 otomatik test geçti.**
+**Faz 20 tamamlandı — Model verimliliği, sıkıştırma oranı (`9,07×`) ve Apple MPS/CPU çıkarım hızı doğrulandı.** ResNet34 Teacher (`21.335.972` parametre, `81,52 MiB`) ve MobileNetV2 Student (`2.351.972` parametre, `9,20 MiB`) tüm 6 Student checkpoint’inde özdeş boyutla doğrulandı (`FeatureAdapters` yalnızca eğitimde kullanılıyor). Student, tek görüntü çıkarımında MPS’te `3,10 ms` (`1,23×`), CPU’da `3,62 ms` (`2,21×`), 32’li batch’te ise MPS’te `4.078,8 img/s` (`1,57×`) ve CPU’da `1.317,8 img/s` (`4,63×`) hız sağladı. **84 otomatik test geçti.**
 
 **CIFAR-100 → veri bölümleri ve görüntü dönüşümleri → 32 görüntülük batch → Teacher ve Student → model başına 100 sınıf skoru ve iki özellik haritası**
 
@@ -23,6 +23,7 @@ Araştırma sorusu, Teacher'ın tahmin belirsizliğine göre her görüntü içi
 | Bilgi aktarımı kayıpları ve kanal adaptörleri nerede? | [Response](src/losses/response_loss.py), [Feature](src/losses/feature_loss.py), [Attention](src/losses/attention_loss.py), [Hybrid](src/losses/hybrid_loss.py), [Feature Adapters](src/models/adapters.py) |
 | Yedi yöntem tek eğitim, HPO, ablation ve çoklu seed hattına nasıl bağlanıyor? | [Loss dispatcher](src/losses/__init__.py), [Ortak trainer](src/trainer.py), [Experiment runner](train.py), [HPO](hpo.py), [Ablation](ablation.py), [Multi-seed](multiseed.py) |
 | Test kümesi değerlendirmesi ve sınıflandırma metrikleri nerede? | [Test evaluator](src/evaluator.py), [Test CLI](evaluate.py), [Test sonuçları](results/test_metrics_per_run.csv) |
+| Model verimliliği, sıkıştırma oranı ve çıkarım hızı nerede? | [Verimlilik modülü](src/metrics.py), [Verimlilik tablosu](results/efficiency_metrics.csv) |
 
 ## Faz 0–2 · Araştırma ve deney tasarımı
 
@@ -449,3 +450,28 @@ Apple MPS üzerinde gerçek CIFAR-100 alt kümeleriyle (64 eğitim + 64 doğrula
 
 - **Doğrulanan gözlemler:** Dengeli 100 sınıflı test kümesinde Macro Recall değerleri Top-1 Accuracy ile birebir örtüştü. En sık karıştırılan sınıf çiftleri tüm modellerde aynı üst sınıf içindeki yakın kategorilerde yoğunlaştı (`maple_tree ↔ oak_tree`, `girl ↔ woman ↔ baby`, `bus ↔ streetcar`, `dolphin ↔ whale`); `seed=42` 20-üst-sınıf (coarse) test doğruluğu Teacher’da `%85,32`, Baseline’da `%68,76`, Feature KD’de `%71,23`, Attention KD’de `%70,07`, Response KD ve Dynamic Hybrid’de `%70,10`, Fixed Hybrid’de `%69,96` ölçüldü.
 - **Doğrulama testleri:** Otomatik testler analitik Top-1/Top-5, Macro Precision/Recall/F1, `eval()`/`no_grad()` durumu, `100×100` karışıklık matrisi, üst-sınıf doğruluğu ve uçtan uca `evaluate_checkpoints()` akışını doğruladı. **Toplam 81 otomatik test uyarı vermeden (`-W error`) geçti.** [Evaluator testleri](tests/test_evaluator.py)
+
+## Faz 20 · Model Verimliliği Metrikleri
+
+1. **Parametre, dosya boyutu, sıkıştırma oranı ve çıkarım hızı modülü yazıldı.** [src/metrics.py](src/metrics.py) içinde `count_parameters()`, `compression_ratio()`, `parameter_reduction_pct()`, `model_size_mb()`, `knowledge_recovery_rate()` ve Apple MPS senkronizasyonlu `benchmark()` / `benchmark_detailed()` fonksiyonları eklendi.
+2. **Tüm E1–E6 Student checkpoint’lerinin çıkarım eşdeğerliği doğrulandı.** `seed=42` için 6 Student checkpoint’inin tamamı (`student_baseline_seed42.pth` ve `response`/`feature`/`attention`/`hybrid_fixed`/`hybrid_dynamic`) ham `StudentModel` mimarisine adaptörsüz yüklendi; hepsinin **2.351.972 parametre** ve **9,20 MiB (`9.642.507` bayt)** ile birebir özdeş olduğu doğrulandı. `FeatureAdapters` (`28.672` parametre) yalnızca eğitim aşamasında yer alıyor ve çıkarımda sıfır maliyet ekliyor.
+3. **Apple M2 üzerinde MPS ve CPU çıkarım hızları ölçüldü.** `64×64` girdiyle `batch=1` (`200` yineleme, `30` ısınma) ve `batch=32` (`100` yineleme, `30` ısınma) ölçümleri [efficiency_metrics.csv](results/efficiency_metrics.csv) ve [efficiency_metrics.json](results/efficiency_metrics.json) dosyalarına kaydedildi.
+
+### Mimari Boyut ve Sıkıştırma Özeti
+
+| Model | Mimari | Parametre | Checkpoint boyutu | Sıkıştırma oranı (`CR`) | Parametre azalması |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Teacher (E0) | ResNet34 | 21.335.972 | 81,52 MiB | 1,00× | — |
+| Student (E1–E6) | MobileNetV2 | **2.351.972** | **9,20 MiB** | **9,07×** | **%88,98** |
+
+### Çıkarım Süresi ve Verimlilik (`64×64` RGB, Apple M2)
+
+| Cihaz | Batch | ResNet34 Teacher (`ms/görüntü`) | MobileNetV2 Student (`ms/görüntü`) | Teacher verimi | Student verimi | Hızlanma |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Apple MPS | 1 | 3,798 ms *(med. 3,834)* | **3,098 ms** *(med. 3,084)* | 263,3 img/s | **322,8 img/s** | **1,23×** |
+| Apple MPS | 32 | 0,386 ms | **0,245 ms** | 2.591,2 img/s | **4.078,8 img/s** | **1,57×** |
+| Apple M2 CPU | 1 | 8,004 ms *(med. 7,846)* | **3,620 ms** *(med. 3,573)* | 124,9 img/s | **276,3 img/s** | **2,21×** |
+| Apple M2 CPU | 32 | 3,517 ms | **0,759 ms** | 284,3 img/s | **1.317,8 img/s** | **4,63×** |
+
+- **Doğrulanan gözlemler:** Tek görüntü (`batch=1`) MPS çıkarımında GPU çekirdek başlatma gecikmesi baskın olduğu için hızlanma `1,23×` seviyesinde kalıyor; işlem yükünün ağırlık kazandığı `batch=32` MPS (`1,57×`) ve özellikle CPU çıkarımında (`2,21×` tek görüntü, `4,63×` toplu iş) MobileNetV2’nin depthwise separable yapısı belirgin hız avantajı sağlıyor.
+- **Doğrulama testleri:** Otomatik testler exact parametre sayılarını, sıkıştırma oranını, rehberdeki KRR örneğini (`%60,0`), checkpoint boyutunu ve `benchmark()` / `benchmark_detailed()` çıktılarını doğruladı. **Toplam 84 otomatik test uyarı vermeden (`-W error`) geçti.** [Verimlilik testleri](tests/test_metrics.py)

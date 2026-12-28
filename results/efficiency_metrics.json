@@ -1,0 +1,181 @@
+{
+  "teacher": {
+    "architecture": "ResNet34",
+    "parameters": 21335972,
+    "checkpoint_size_mb": 81.51941967010498
+  },
+  "student": {
+    "architecture": "MobileNetV2",
+    "parameters": 2351972,
+    "checkpoint_size_mb": 9.19581127166748,
+    "identical_across_all_e1_e6_students": true,
+    "training_only_adapter_parameters": 28672
+  },
+  "comparison": {
+    "compression_ratio": 9.071524661007869,
+    "parameter_reduction_pct": 88.97649471980934,
+    "checkpoint_size_ratio": 8.864842618211219,
+    "speedups": {
+      "mps": {
+        "batch_1_speedup_x": 1.226007567363953,
+        "batch_32_speedup_x": 1.5740983901944725
+      },
+      "cpu": {
+        "batch_1_speedup_x": 2.211087994680188,
+        "batch_32_speedup_x": 4.634593985516483
+      }
+    }
+  },
+  "benchmarks": {
+    "teacher": {
+      "mps": {
+        "batch_1": {
+          "batch_size": 1,
+          "iterations": 200,
+          "warmup": 30,
+          "mean_batch_ms": 3.7983976850011913,
+          "median_batch_ms": 3.833771000017805,
+          "p95_batch_ms": 3.945518749975463,
+          "std_batch_ms": 0.11904299962220158,
+          "ms_per_image": 3.7983976850011913,
+          "throughput_img_per_sec": 263.2689051882903
+        },
+        "batch_32": {
+          "batch_size": 32,
+          "iterations": 100,
+          "warmup": 30,
+          "mean_batch_ms": 12.349427039996499,
+          "median_batch_ms": 12.567771000021821,
+          "p95_batch_ms": 13.893875350049711,
+          "std_batch_ms": 0.885215203153177,
+          "ms_per_image": 0.3859195949998906,
+          "throughput_img_per_sec": 2591.2133329231015
+        }
+      },
+      "cpu": {
+        "batch_1": {
+          "batch_size": 1,
+          "iterations": 200,
+          "warmup": 30,
+          "mean_batch_ms": 8.004065210006956,
+          "median_batch_ms": 7.846041499988132,
+          "p95_batch_ms": 9.005556599976217,
+          "std_batch_ms": 0.5321425468918091,
+          "ms_per_image": 8.004065210006956,
+          "throughput_img_per_sec": 124.93651335445965
+        },
+        "batch_32": {
+          "batch_size": 32,
+          "iterations": 100,
+          "warmup": 30,
+          "mean_batch_ms": 112.54195368999946,
+          "median_batch_ms": 112.01481199998398,
+          "p95_batch_ms": 121.99571875004267,
+          "std_batch_ms": 6.028819806268149,
+          "ms_per_image": 3.516936052812483,
+          "throughput_img_per_sec": 284.33840848493764
+        }
+      }
+    },
+    "student": {
+      "mps": {
+        "batch_1": {
+          "batch_size": 1,
+          "iterations": 200,
+          "warmup": 30,
+          "mean_batch_ms": 3.098184535000996,
+          "median_batch_ms": 3.0841665000025387,
+          "p95_batch_ms": 3.328018749988359,
+          "std_batch_ms": 0.13037480858894154,
+          "ms_per_image": 3.098184535000996,
+          "throughput_img_per_sec": 322.769670012467
+        },
+        "batch_32": {
+          "batch_size": 32,
+          "iterations": 100,
+          "warmup": 30,
+          "mean_batch_ms": 7.845397160002676,
+          "median_batch_ms": 7.60850000000346,
+          "p95_batch_ms": 9.565037200025015,
+          "std_batch_ms": 0.9029526165911835,
+          "ms_per_image": 0.24516866125008363,
+          "throughput_img_per_sec": 4078.824736004708
+        }
+      },
+      "cpu": {
+        "batch_1": {
+          "batch_size": 1,
+          "iterations": 200,
+          "warmup": 30,
+          "mean_batch_ms": 3.6199668349991043,
+          "median_batch_ms": 3.5726454999576163,
+          "p95_batch_ms": 3.991933350039289,
+          "std_batch_ms": 0.29854431823731764,
+          "ms_per_image": 3.6199668349991043,
+          "throughput_img_per_sec": 276.2456247752467
+        },
+        "batch_32": {
+          "batch_size": 32,
+          "iterations": 100,
+          "warmup": 30,
+          "mean_batch_ms": 24.283023290001893,
+          "median_batch_ms": 24.26683350000758,
+          "p95_batch_ms": 25.884124999987534,
+          "std_batch_ms": 0.9736986059808793,
+          "ms_per_image": 0.7588444778125591,
+          "throughput_img_per_sec": 1317.793077815621
+        }
+      }
+    }
+  },
+  "verified_student_checkpoints": [
+    {
+      "experiment": "E1",
+      "method": "baseline",
+      "checkpoint": "checkpoints/student_baseline_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    },
+    {
+      "experiment": "E2",
+      "method": "response",
+      "checkpoint": "checkpoints/response_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    },
+    {
+      "experiment": "E3",
+      "method": "feature",
+      "checkpoint": "checkpoints/feature_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    },
+    {
+      "experiment": "E4",
+      "method": "attention",
+      "checkpoint": "checkpoints/attention_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    },
+    {
+      "experiment": "E5",
+      "method": "hybrid_fixed",
+      "checkpoint": "checkpoints/hybrid_fixed_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    },
+    {
+      "experiment": "E6",
+      "method": "hybrid_dynamic",
+      "checkpoint": "checkpoints/hybrid_dynamic_seed42.pth",
+      "parameters": 2351972,
+      "size_mb": 9.19581127166748,
+      "size_bytes": 9642507
+    }
+  ]
+}
