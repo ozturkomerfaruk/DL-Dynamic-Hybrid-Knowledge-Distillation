@@ -1,0 +1,252 @@
+\documentclass[conference,letterpaper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{cite}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\begin{document}
+\title{Evaluating Entropy-Driven Hybrid Knowledge Distillation on CIFAR-100}
+\author{\IEEEauthorblockN{\"Omer Faruk \"Ozt\"urk}
+\IEEEauthorblockA{\textit{Department of Artificial Intelligence and Data Engineering}\\
+\textit{Ankara University}\\
+Ankara, T\"urkiye\\
+omerfaruko@ankara.edu.tr}}
+\maketitle
+
+\begin{abstract}
+Knowledge distillation trains a small image classifier with guidance from a larger model. This study tests whether changing that guidance for each image improves classification on CIFAR-100. A ResNet34 teacher supplies class predictions, intermediate features, and spatial attention maps to a MobileNetV2 student. Three methods use one signal at a time. Two combine all three signals, using either equal weights or weights based on how certain the teacher is about each image. Across three training seeds, the highest student accuracy on both tests came from adding intermediate feature matching to label-based training. It reached 58.66 percent on CIFAR-100 and 55.43 percent on ciFAIR-100, a version of the CIFAR-100 test set with near-duplicates replaced. The gains over training with class labels alone were 2.49 and 2.55 percentage points, respectively. The adaptive method scored slightly below the equal-weight method on both tests. Under these conditions, matching intermediate features was the most effective way to train the smaller model.
+\end{abstract}
+
+\begin{IEEEkeywords}
+CIFAR-100, knowledge distillation, model compression, probability calibration, visual explanations
+\end{IEEEkeywords}
+
+\section{Introduction}
+A small image classifier needs fewer parameters and can run faster than a larger one. Knowledge distillation (KD) trains the smaller network, called the student, with additional guidance from a larger teacher. The teacher's predictions show which other classes look plausible \cite{hinton}. Its intermediate layers provide another view of how it represents the image \cite{gou}.
+
+This study asks whether the student benefits when the training signal changes from image to image. An adaptive method favors the teacher's predictions when those predictions are concentrated on a few classes. For less certain predictions, it gives more weight to features and spatial attention maps. Six methods train the same MobileNetV2 on a fixed split and three seeds. One uses labels alone, three each add one teacher signal, and two combine the signals with fixed or adaptive weights. Using the same student architecture makes it possible to compare training objectives at a common inference cost. A further control holds the adaptive weights at their observed means to test the effect of varying the weights across images.
+
+\section{Related Work}
+Response distillation uses softened class predictions from the teacher \cite{hinton}. FitNets transfers intermediate features through a learned projection \cite{fitnets}. Attention Transfer uses spatial maps of layer activations \cite{attention}. Feature transfer compares channel representations at corresponding image locations. Attention transfer reduces those channels to a map so that the strengths of activation at each location can be compared. The experiments compare both with response distillation. Other approaches transfer relationships between examples or representations \cite{gou}.
+
+Prior work found that student accuracy can decline as teacher capacity increases \cite{cho} or as the student's predictions more closely match the teacher's \cite{stanton}. The evaluation reports test accuracy and probability calibration separately.
+
+\section{Materials and Methods}
+\subsection{Data and experimental splits}
+CIFAR-100 contains 60,000 color images at $32\times32$ resolution across 100 classes \cite{cifair}. The dataset files contain equal numbers of examples per fine class and group the classes into 20 superclasses. Stratification with seed 42 produced 45,000 training and 5,000 validation images, or 450 and 50 per class. The official test set contains 10,000 images, with 100 per class. Random cropping ($32\times32$ with four-pixel padding) and horizontal flipping were applied during training. All images were resized to $64\times64$, converted to tensors, and normalized using ImageNet channel statistics.
+
+Exact pixel comparison found eight official test images with training matches and two with validation matches, plus two train--validation matches. The supplementary ciFAIR-100 test set replaces near-duplicates \cite{cifair}. It retains the same label sequence and differs from the official test set at 927 image positions. Both tests used the same preprocessing and the same 25 teacher, student, and ablation checkpoints. Training and model selection used the CIFAR-100 training and validation splits. Since the tests share 9,073 images, their comparison measures how sensitive the findings are to the replaced images.
+
+\subsection{Teacher and student networks}
+The teacher was a ResNet34 with four residual stages of 3, 4, 6, and 3 basic blocks \cite{resnet}. Its ImageNet-1K backbone was fine-tuned together with a new 100-class output layer. The resulting teacher was frozen for student training. The student was a MobileNetV2 with 17 inverted residual blocks, a 100-class output layer, and random initial weights \cite{mobilenet}.
+
+Two pairs of intermediate layers were selected for feature and attention transfer. ResNet34's \texttt{layer2} was paired with MobileNetV2's zero-indexed \texttt{features[6]} at an $8\times8$ resolution. ResNet34's \texttt{layer3} was paired with \texttt{features[13]} at $4\times4$. Feature matching used bias-free $1\times1$ convolutions to convert 32 student channels to 128 teacher channels and 96 to 256, respectively. These projections change channel counts while preserving the spatial grid, so features at corresponding locations can be compared. Together, the two adapters had 28,672 training parameters. The student ran without adapters or the teacher at inference.
+
+\subsection{Training objectives}
+All student methods learned from the correct class labels. The distillation methods also learned from one or more of the teacher signals described below. For image $i$, let $p_{m,i}^{(\tau)}=\operatorname{softmax}(z_{m,i}/\tau)$ denote the class probabilities of model $m$ at temperature $\tau$, where $m=t$ for the teacher and $m=s$ for the student. The label loss is $\ell_{\mathrm{CE},i}=-\log p_{s,i,y_i}^{(1)}$ for the true class $y_i$.
+
+\emph{Response distillation.} The student matches the teacher's class probability distribution. A temperature $T$ softens both distributions so that lower-scoring classes can contribute to the training signal. Equation~\eqref{eq:response} uses Kullback--Leibler divergence from teacher to student and scales the loss by $T^2$ \cite{hinton}.
+\begin{equation}
+ \ell_{R,i}=T^2 D_{\mathrm{KL}}\!
+ \left(p_{t,i}^{(T)} \,\Vert\, p_{s,i}^{(T)}\right).
+ \label{eq:response}
+\end{equation}
+
+\emph{Feature distillation.} At each selected layer, the student matches the teacher's feature vector at each spatial position after channel projection. Let $F_{m,i}^{k}(u)$ be the feature vector at position $u$ in stage $k$, $\phi_k$ the projection, and $S$ the set of selected stages. Equation~\eqref{eq:feature} averages the cosine distance over spatial positions and stages. This loss rewards alignment in the direction of the feature vectors and is insensitive to their magnitude when both vectors have nonzero norm.
+\begin{equation}
+ \ell_{F,i}=\frac{1}{|S|}\sum_{k\in S}
+ \underset{u}{\operatorname{mean}}\!
+ \left[1-\cos\!\left(\phi_k(F_{s,i}^{k}(u)),F_{t,i}^{k}(u)\right)\right].
+ \label{eq:feature}
+\end{equation}
+
+\emph{Attention distillation.} An attention map records where activations are strong. For a feature tensor $F$, the map $A(F)$ averages squared activations across channels at each position, flattens the resulting grid, and normalizes it to unit $\ell_2$ norm when it is nonzero. Equation~\eqref{eq:attention} measures squared distance between the student and teacher maps, averaged across stages.
+\begin{equation}
+ \ell_{A,i}=\frac{1}{|S|}\sum_{k\in S}
+ \left\|A(F_{s,i}^{k})-A(F_{t,i}^{k})\right\|_2^2.
+ \label{eq:attention}
+\end{equation}
+
+\emph{Fixed and adaptive combinations.} Equation~\eqref{eq:objective} averages the label loss and the weighted teacher losses across a batch of $B$ images. The multiplier $\lambda$ controls their overall contribution. The weights $w_{j,i}$ determine how much each teacher signal contributes for image $i$.
+\begin{equation}
+ L=\frac{1}{B}\sum_{i=1}^B
+ \left[\ell_{\mathrm{CE},i}+\lambda\sum_{j\in\{R,F,A\}}w_{j,i}\ell_{j,i}\right].
+ \label{eq:objective}
+\end{equation}
+
+For the baseline, $\lambda=0$. Each single-signal method sets its corresponding weight to one and the other two to zero. The fixed hybrid assigns one-third to each signal. The adaptive hybrid uses Shannon entropy $H$ \cite{shannon} to estimate how concentrated the teacher's predictions are. Its confidence score $c_i$ approaches one for a concentrated distribution and zero for a uniform distribution across $C=100$ classes. The score uses the teacher's ordinary probabilities at temperature one. It measures how strongly the distribution favors a few classes. Calibration is assessed separately by comparing confidence with observed correctness. Equations~\eqref{eq:entropy} and \eqref{eq:gate} map this score to the response weight and split the remaining weight equally between feature and attention matching.
+\begin{align}
+ c_i &= 1-\frac{H(p_{t,i}^{(1)})}{\log C}, \label{eq:entropy}\\
+ w_{R,i} &= 0.1 + 0.6c_i,\qquad
+ w_{F,i}=w_{A,i}=\frac{1-w_{R,i}}{2}.
+ \label{eq:gate}
+\end{align}
+
+Teacher outputs were computed without tracking gradients. Backpropagation updated the student and the adapters used for feature matching.
+
+\subsection{Optimization and checkpoint selection}
+The experiments ran on an Apple M2 with 16~GiB unified memory using PyTorch 2.16.0 and its Metal Performance Shaders (MPS) backend. Training used float32, batches of 32, AdamW with weight decay $10^{-4}$ \cite{adamw}, and cosine learning-rate annealing without restarts \cite{sgdr}.
+
+The teacher used learning rates of $10^{-4}$ for the backbone and $10^{-3}$ for the output layer, with early stopping patience of seven epochs. Training completed the full 30 epochs and achieved its best validation accuracy (75.92\%) at epoch 29. The main student methods ran for 30 epochs at each of seeds 42, 123, and 456, sharing the initial student weights within a seed.
+
+Eighteen validation-only trials at seed 42 ran for ten epochs each. The search covered the student learning rate, response temperature and loss multiplier pairs, the feature, attention, and fixed hybrid multipliers, and the adaptive response weight bounds. The selected student learning rate was $10^{-3}$. Response distillation and both hybrids used $T=4$. The feature-only method used $\lambda=2$, and the remaining KD methods used $\lambda=1$. The checkpoint for each run was selected by validation accuracy and reloaded to verify that score. This kept the two test sets separate from model and hyperparameter selection. The 43 full-data runs and 930 epochs include one teacher, 18 main student runs, six ablations, and 18 tuning trials.
+
+\begin{table*}[t]
+\caption{Main test results. Top-1 shows mean and sample standard deviation over three training seeds. Other student values are means. E0 uses one teacher checkpoint. Top-5, macro F1, cross-entropy (CE), ECE, Brier, and KRR are for official CIFAR-100.}
+\label{tab:main}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lcccccccc}
+\hline
+Model & CIFAR-100 top-1 (\%) & ciFAIR-100 top-1 (\%) & Top-5 (\%) & Macro F1 & CE & ECE (\%) & Brier & KRR (\%)\\
+\hline
+E0 ResNet34 & $75.96$ & $73.02$ & 94.00 & 0.7590 & 1.4003 & 15.73 & 0.3891 & --\\
+E1 Baseline & $56.18\pm0.14$ & $52.87\pm0.21$ & 84.42 & 0.5583 & 1.6067 & \textbf{5.80} & 0.5712 & 0.00\\
+E2 Response KD & $57.08\pm0.34$ & $54.01\pm0.36$ & 84.91 & 0.5658 & 2.6564 & 27.30 & 0.6731 & 4.58\\
+E3 Feature KD & $\mathbf{58.66\pm0.32}$ & $\mathbf{55.43\pm0.36}$ & \textbf{85.88} & \textbf{0.5838} & \textbf{1.5159} & 6.45 & \textbf{0.5426} & \textbf{12.57}\\
+E4 Attention KD & $57.10\pm0.42$ & $54.02\pm0.35$ & 85.16 & 0.5682 & 1.5748 & 6.54 & 0.5593 & 4.67\\
+E5 Fixed hybrid & $56.84\pm0.33$ & $53.76\pm0.24$ & 84.79 & 0.5639 & 2.3213 & 23.32 & 0.6450 & 3.37\\
+E6 Dynamic hybrid & $56.72\pm0.28$ & $53.64\pm0.36$ & 84.90 & 0.5620 & 2.5776 & 26.65 & 0.6714 & 2.73\\
+\hline
+\end{tabular}
+\end{table*}
+
+\subsection{Evaluation metrics}
+Top-1 and top-5 accuracy measure how often the true class is first or among the first five predictions, respectively. Macro precision, recall, and F1 weight classes equally. Macro recall, also called sensitivity, equals top-1 accuracy on these balanced test sets. For top-1 accuracy $a$ expressed as a fraction, one-vs-rest macro specificity is $1-(1-a)/(C-1)$.
+
+The knowledge recovery rate (KRR) in \eqref{eq:krr} measures how much of the teacher's accuracy advantage over the baseline is recovered by distillation. It uses the mean student accuracies across seeds and the accuracy of the single teacher checkpoint.
+\begin{equation}
+ \mathrm{KRR}=\frac{a_{\mathrm{KD}}-a_{\mathrm{base}}}
+                    {a_{\mathrm{teacher}}-a_{\mathrm{base}}}\times100\%.
+ \label{eq:krr}
+\end{equation}
+
+Calibration was evaluated on official CIFAR-100 at temperature one. Top-label expected calibration error (ECE) compares confidence with accuracy across 15 equal-width bins \cite{guo}. Test cross-entropy penalizes low probability assigned to the true class. The multiclass Brier score measures squared error across all class probabilities \cite{gneiting}.
+
+Grad-CAM uses class score gradients to highlight contributing image regions \cite{gradcam}. Each map used the true class and stage2, the first matched layer. The positive gradient-weighted map was resized to $64\times64$ and normalized. Cosine similarity and Pearson correlation measured agreement with the teacher's map.
+
+\section{Results}
+\subsection{Classification accuracy}
+
+Feature distillation led the main student methods at every seed on both tests (Table~\ref{tab:main}). The gains over the baseline were 2.49 percentage points on CIFAR-100 and 2.55 points on ciFAIR-100. On CIFAR-100, the baseline and teacher achieved 56.18\% and 75.96\% accuracy. Feature distillation closed 12.57\% of this gap, leaving a difference of 17.30 points to the teacher. Its macro precision was 0.5870, up from 0.5603 for the baseline. Sensitivity was 58.66\% versus 56.18\%, and specificity was 99.58\% versus 99.56\%. With 100 balanced classes, each one-vs-rest comparison has many more negatives than positives, so specificity stays high even when top-1 errors are common.
+
+Mean accuracy fell by 2.94 to 3.30 points across the model rows on ciFAIR-100. The feature student's lead over the baseline persisted after those near-duplicate replacements.
+
+The adaptive hybrid averaged 0.18 points higher than the fixed hybrid on validation. The fixed hybrid led by 0.13 points on CIFAR-100 and 0.12 on ciFAIR-100, based on unrounded means. The comparison varied by seed. On CIFAR-100, the fixed-minus-adaptive differences were $+0.62$, $-0.26$, and $+0.02$ points (sample standard deviation 0.45). The adaptive hybrid also led on ciFAIR-100 at seed 123. The small mean differences and reversal across seeds provide limited evidence of a consistent advantage for either hybrid.
+
+\subsection{Ablations and teacher confidence}
+\begin{table}[t]
+\caption{Top-1 ablation results at seed 42 (\%). Reference rows E3, E5, and E6 use their seed-42 checkpoints.}
+\label{tab:ablation}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}
+\hline
+Objective & Validation & CIFAR & ciFAIR\\
+\hline
+Response + feature & 55.60 & 56.65 & 53.53\\
+Response + attention & 55.82 & 56.91 & 53.99\\
+Feature + attention & 56.26 & 57.16 & 53.78\\
+Feature, stage2 only & 57.46 & \textbf{58.71} & \textbf{55.53}\\
+Feature, stage3 only & 57.94 & 58.34 & 55.16\\
+E3 Feature, both stages & \textbf{58.54} & 58.38 & 55.20\\
+E5 Equal-weight hybrid & 55.32 & 57.20 & 53.96\\
+E6 Dynamic hybrid & 55.94 & 56.58 & 53.38\\
+Fixed at mean E6 weights & 56.18 & 57.37 & 54.47\\
+\hline
+\end{tabular}
+\end{table}
+
+Six seed-42 ablations tested pairwise loss combinations, each feature stage alone, and a hybrid with fixed average weights (Table~\ref{tab:ablation}). The pairs used equal weights with $\lambda=1$. Single-stage matching used $\lambda=2$. Both feature stages together scored highest on validation. Stage2 alone scored highest on both tests within this seed. Validation still favored the two-stage model, so the single-stage test result is evidence for a follow-up comparison across seeds. Feature plus attention was the strongest pair on validation and CIFAR-100. Response plus attention was the strongest pair on ciFAIR-100.
+
+Across 45,000 training examples, the entropy-based teacher confidence averaged $0.9954\pm0.0196$ (population standard deviation). The response weight averaged 0.6973 out of a maximum of 0.7. The feature and attention weights each averaged 0.1514. Fixing the weights at their full-precision averages improved accuracy from 56.58\% to 57.37\% on CIFAR-100 and from 53.38\% to 54.47\% on ciFAIR-100 at seed 42. Because the control uses the same average allocation, this comparison specifically probes whether changing the weights from image to image adds value.
+
+\begin{figure*}[t]
+\centering
+\includegraphics[width=0.80\textwidth]{gradcam_cases.png}
+\caption{Seed-42 stage2 Grad-CAM examples on official CIFAR-100. Every map targets the ground-truth class, even when the prediction printed beneath the image is wrong. Zero maps are shown as uncolored inputs.}
+\label{fig:cam}
+\end{figure*}
+
+\subsection{Probability calibration}
+The baseline had the lowest ECE (5.80\%). Feature distillation had the lowest Brier score and test cross-entropy among the students, with an ECE of 6.45\%. This combination indicates lower error in the full probability distribution alongside a slightly larger gap between top-label confidence and observed accuracy.
+
+Response and attention distillation yielded nearly identical top-1 accuracy (57.08\% and 57.10\%, respectively), yet their ECE values differed by 20.76 points (27.30\% versus 6.54\%). Across response distillation and the two hybrids, average confidence exceeded average accuracy by 23.32 to 27.30 percentage points. Thus methods with similar accuracy could make predictions with very different confidence.
+
+\subsection{Model size and inference cost}
+MobileNetV2 had 2,351,972 parameters, 88.98\% fewer than ResNet34's 21,335,972. Their checkpoints were 9.20 and 81.52~MiB. Synthetic forward-pass timings used 30 warm-up steps and 200 or 100 timed iterations at batch sizes 1 and 32. At batch size 1, student and teacher times were 3.62 and 8.00~ms on CPU, and 3.10 and 3.80~ms on MPS. At batch size 32, times per image were 0.76 and 3.52~ms on CPU, and 0.25 and 0.39~ms on MPS. The recorded CPU speedup at batch size 32 was 4.63-fold. These measurements compare network forward passes. All student methods use the same deployed architecture, so the accuracy gain from distillation requires no additional parameters at inference. Logged training epochs took 19.97 hours. In a separate two-step synthetic profile, distillation methods allocated 124 to 126~MiB of MPS tensor memory.
+
+\subsection{Visual explanations}
+
+Figure~\ref{fig:cam} shows two of the eight inspected cases. Feature distillation recovered the correct camel prediction from a baseline error. For the cup, both hybrids produced a zero stage2 map for the true class, although only the adaptive hybrid misclassified it.
+
+On 200 test images (the first two indexed examples per class), Attention KD had the highest mean cosine similarity to the teacher (0.4843 versus 0.4812 for the baseline). Feature KD had the highest mean Pearson correlation (0.1513 versus 0.1387). The fixed and adaptive hybrids had mean cosine similarities of 0.4082 and 0.3768. The attention method improved mean cosine similarity over the baseline by only 0.0031. As the cup example illustrates, a zero map for the true class can accompany either a correct or an incorrect prediction. These comparisons concern agreement with the teacher at a specific layer. Evaluating localization accuracy would require spatial annotations.
+
+\section{Discussion and Limitations}
+The adaptive rule assigned a mean response weight of 0.6973 against a maximum of 0.7. The linear mapping in \eqref{eq:gate} gives a response-weight standard deviation of about 0.0118 from the measured confidence scores. This is small relative to the permitted weight range of 0.1 to 0.7, so the mixture usually changed little across training examples. At seed 42, fixing the weights at their means improved accuracy by 0.79 and 1.09 points on the two tests. The control directly compares adaptive and fixed weights at the same mean allocation. This result is specific to seed 42.
+
+The three losses can also differ substantially in scale. In one batch at initialization, the raw response, feature, and attention losses were 48.48, 1.00, and 0.31. With equal weights, the response and feature terms produced student gradient norms of 68.61 and 0.30. The early adaptive diagnostic also used different bounds ($[0.2,0.8]$). The gradient measurements show that equal coefficients can give losses quite different influence on the student update at initialization. Their influence over later epochs and its effect on test accuracy remain open questions. The effective feature weight varied across objectives as well, from 2.0 in feature-only distillation to 0.33 in the fixed hybrid and about 0.15 in the adaptive hybrid.
+
+The study used one teacher--student pair, one split and input size, and one hardware platform. Tuning lasted ten epochs per trial, and the ablations used one seed. A follow-up could compare fixed and adaptive weights across more paired seeds while matching the scales of the three losses. A separate comparison with calibrated teacher probabilities could test whether a different uncertainty estimate changes the benefit of adaptation. Gradient-based balancing \cite{gradnorm} and decoupled response distillation \cite{dkd} are two ways to test how the losses interact. Longer schedules and other architectures would test generalizability.
+
+\newpage
+\section{Conclusion}
+Adding intermediate feature matching to label-based training improved MobileNetV2 accuracy by 2.49 percentage points on CIFAR-100 and 2.55 points on ciFAIR-100. This gain required no additional parameters at inference. Entropy-based weighting showed no consistent test advantage over equal weighting across the three seeds. For this ResNet34--MobileNetV2 pair and 30-epoch student schedule, feature distillation was the most effective of the tested methods. A comparison with matched loss scales would help determine when image-specific weighting is useful.
+
+\IEEEtriggeratref{8}
+\begin{thebibliography}{00}
+\bibitem{hinton}
+G. Hinton, O. Vinyals, and J. Dean, \textquotedblleft Distilling the knowledge in a neural network,\textquotedblright{} arXiv:1503.02531, 2015.
+
+\bibitem{gou}
+J. Gou, B. Yu, S. J. Maybank, and D. Tao, \textquotedblleft Knowledge distillation: A survey,\textquotedblright{} \emph{Int. J. Comput. Vis.}, vol. 129, no. 6, pp. 1789--1819, 2021, doi: \href{https://doi.org/10.1007/s11263-021-01453-z}{10.1007/s11263-021-01453-z}.
+
+\bibitem{fitnets}
+A. Romero, N. Ballas, S. E. Kahou, A. Chassang, C. Gatta, and Y. Bengio, \textquotedblleft FitNets: Hints for thin deep nets,\textquotedblright{} in \emph{Proc. Int. Conf. Learn. Represent. (ICLR)}, 2015. \href{https://arxiv.org/abs/1412.6550}{arXiv:1412.6550}.
+
+\bibitem{attention}
+S. Zagoruyko and N. Komodakis, \textquotedblleft Paying more attention to attention: Improving the performance of convolutional neural networks via attention transfer,\textquotedblright{} in \emph{Proc. ICLR}, 2017. \href{https://arxiv.org/abs/1612.03928}{arXiv:1612.03928}.
+
+\bibitem{cho}
+J. H. Cho and B. Hariharan, \textquotedblleft On the efficacy of knowledge distillation,\textquotedblright{} in \emph{Proc. IEEE/CVF Int. Conf. Comput. Vis. (ICCV)}, 2019, pp. 4793--4801.
+
+\bibitem{stanton}
+S. Stanton, P. Izmailov, P. Kirichenko, A. A. Alemi, and A. G. Wilson, \textquotedblleft Does knowledge distillation really work?\textquotedblright{} in \emph{Adv. Neural Inf. Process. Syst.}, vol. 34, pp. 6906--6919, 2021.
+
+\bibitem{cifair}
+B. Barz and J. Denzler, \textquotedblleft Do we train on test data? Purging CIFAR of near-duplicates,\textquotedblright{} \emph{J. Imaging}, vol. 6, no. 6, Art. no. 41, 2020, doi: \href{https://doi.org/10.3390/jimaging6060041}{10.3390/jimaging6060041}.
+
+\bibitem{resnet}
+K. He, X. Zhang, S. Ren, and J. Sun, \textquotedblleft Deep residual learning for image recognition,\textquotedblright{} in \emph{Proc. IEEE Conf. Comput. Vis. Pattern Recognit. (CVPR)}, 2016, pp. 770--778.
+
+\bibitem{mobilenet}
+M. Sandler, A. Howard, M. Zhu, A. Zhmoginov, and L.-C. Chen, \textquotedblleft MobileNetV2: Inverted residuals and linear bottlenecks,\textquotedblright{} in \emph{Proc. IEEE/CVF CVPR}, 2018, pp. 4510--4520.
+
+\bibitem{shannon}
+C. E. Shannon, \textquotedblleft A mathematical theory of communication,\textquotedblright{} \emph{Bell Syst. Tech. J.}, vol. 27, no. 3, pp. 379--423, 1948.
+
+\bibitem{adamw}
+I. Loshchilov and F. Hutter, \textquotedblleft Decoupled weight decay regularization,\textquotedblright{} in \emph{Proc. ICLR}, 2019. \href{https://arxiv.org/abs/1711.05101}{arXiv:1711.05101}.
+
+\bibitem{sgdr}
+I. Loshchilov and F. Hutter, \textquotedblleft SGDR: Stochastic gradient descent with warm restarts,\textquotedblright{} in \emph{Proc. ICLR}, 2017. \href{https://arxiv.org/abs/1608.03983}{arXiv:1608.03983}.
+
+\bibitem{guo}
+C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, \textquotedblleft On calibration of modern neural networks,\textquotedblright{} in \emph{Proc. Int. Conf. Mach. Learn. (ICML)}, vol. 70, 2017, pp. 1321--1330.
+
+\bibitem{gneiting}
+T. Gneiting and A. E. Raftery, \textquotedblleft Strictly proper scoring rules, prediction, and estimation,\textquotedblright{} \emph{J. Amer. Stat. Assoc.}, vol. 102, no. 477, pp. 359--378, 2007, doi: \href{https://doi.org/10.1198/016214506000001437}{10.1198/016214506000001437}.
+
+\bibitem{gradcam}
+R. R. Selvaraju, M. Cogswell, A. Das, R. Vedantam, D. Parikh, and D. Batra, \textquotedblleft Grad-CAM: Visual explanations from deep networks via gradient-based localization,\textquotedblright{} \emph{Int. J. Comput. Vis.}, vol. 128, no. 2, pp. 336--359, 2020, doi: \href{https://doi.org/10.1007/s11263-019-01228-7}{10.1007/s11263-019-01228-7}.
+
+\bibitem{gradnorm}
+Z. Chen, V. Badrinarayanan, C.-Y. Lee, and A. Rabinovich, \textquotedblleft GradNorm: Gradient normalization for adaptive loss balancing in deep multitask networks,\textquotedblright{} in \emph{Proc. ICML}, vol. 80, 2018, pp. 794--803.
+
+\bibitem{dkd}
+B. Zhao, Q. Cui, R. Song, Y. Qiu, and J. Liang, \textquotedblleft Decoupled knowledge distillation,\textquotedblright{} in \emph{Proc. IEEE/CVF CVPR}, 2022, pp. 11943--11952, doi: \href{https://doi.org/10.1109/CVPR52688.2022.01165}{10.1109/CVPR52688.2022.01165}.
+\end{thebibliography}
+\end{document}

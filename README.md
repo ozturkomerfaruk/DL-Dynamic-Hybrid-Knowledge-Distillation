@@ -1,5 +1,10 @@
 # DL-Dynamic-Hybrid-Knowledge-Distillation
 
+## Makale ve sunum
+
+- [IEEE konferans makalesi (PDF)](paper/CIFAR-100_Makale.pdf)
+- [Proje sunumu (PDF)](paper/CIFAR-100_Sunum.pdf)
+
 ## Proje neyi araştırıyor?
 
 Bir görüntü sınıflandırma modelini küçültürken doğruluğunu ne kadar koruyabiliriz? Bu projede büyük model olarak **ResNet34 (Teacher)**, daha küçük model olarak **MobileNetV2 (Student)** seçildi. Her iki model için görüntü sınıflandırma problemi **CIFAR-100** üzerinde tanımlandı.
@@ -257,7 +262,7 @@ MPS üzerinde dondurulmuş E0 Teacher, rastgele başlatılan MobileNetV2 Student
 ## Faz 13 · Dynamic Hybrid Knowledge Distillation
 
 1. **Teacher kesinliği normalize Shannon entropisiyle ölçüldü.** `teacher_confidence()`, `teacher_logits.detach()` üzerine normal Softmax (`T=1`) uygulayarak `H_n = H(p_t) / log(C)` ve `c = 1 - H_n` güven skorunu `[0, 1]` aralığında her görüntü için ayrı hesaplıyor. [Hybrid loss](src/losses/hybrid_loss.py)
-2. **Görüntü başına adaptif ağırlıklar üretildi.** `dynamic_weights()`, güven skorunu `w_R(c) = response_min + (response_max - response_min)·c` ve `w_F(c) = w_A(c) = (1 - w_R(c)) / 2` ile toplamı `1` olan üç ağırlığa dönüştürüyor. E6 varsayılan aralığı `[0.2, 0.8]` (`w_R = 0.2 + 0.6c`); fonksiyon farklı `response_min` ve `response_max` sınırlarını da doğrulayarak destekliyor. [E6 ayarları](configs/hybrid_dynamic.yaml)
+2. **Görüntü başına adaptif ağırlıklar üretildi.** `dynamic_weights()`, güven skorunu `w_R(c) = response_min + (response_max - response_min)·c` ve `w_F(c) = w_A(c) = (1 - w_R(c)) / 2` ile toplamı `1` olan üç ağırlığa dönüştürüyor. İlk tanılamada kullanılan fonksiyon varsayılanı `[0.2, 0.8]` (`w_R = 0.2 + 0.6c`); fonksiyon farklı `response_min` ve `response_max` sınırlarını da doğrulayarak destekliyor. [E6 ayarları](configs/hybrid_dynamic.yaml)
 3. **Örnek bazında ağırlıklı hibrit kayıp kuruldu.** `dynamic_hybrid_loss()`, her görüntü için `L_i = L_CE,i + lambda_kd × (w_R,i·L_R,i + w_F,i·L_F,i + w_A,i·L_A,i)` hesaplayıp batch ortalamasını döndürüyor. Teacher logitleri güven hesabında da gradyan grafiğinden ayrılıyor (`detach`). Faz 17 HPO sonrasında `response_min=0.1, response_max=0.7` seçilerek [hybrid_dynamic.yaml](configs/hybrid_dynamic.yaml) güncellendi ve 3 seed ile tam eğitildi.
 
 ### Doğrulama
@@ -647,6 +652,16 @@ Rehberdeki 6 uygulama aşaması (Altyapı ve veri → Teacher ve Baseline → Kn
 - [x] Nihai sonuçların saklanması (`Mean ± Std`, `KRR`, `6` grafik, CSV/JSON raporlar, [src/reporting.py](src/reporting.py), [results/final_results_summary.json](results/final_results_summary.json))
 
 Tüm modüller, raporlama araçları ve canlı tarayıcı demosu için **94 otomatik test** `python -m pytest -q -W error` ile geçti. Depoda kod, yapılandırmalar ve sonuç tabloları yer alıyor. Tam değerlendirme ve demo yerel CIFAR-100 verisini ve checkpoint’leri kullanıyor. Eğitim geçmişleri de yerelde saklanıyor. [Git dışlama kuralları](.gitignore)
+
+### IEEE konferans makalesi
+
+- [Makale](paper/main.tex), deney protokolünü, sınıflandırma ve kalibrasyon sonuçlarını, ablation karşılaştırmasını ve Grad-CAM örneklerini IEEE konferans US Letter biçiminde sunuyor. Özet araştırma sorusunu, deney düzenini ve ana bulguyu veriyor. İlgili çalışmalar bölümü karşılaştırılan üç bilgi aktarımı yaklaşımını doğrudan tanımlıyor. Tek yazarlı anlatımla yöntemlerin gerekçeleri, deney kontrollerinin işlevi ve ölçütlerin anlamı açıklandı. Sonuç ve tartışma bölümleri, Feature KD kazanımını, kalibrasyon farklarını ve dinamik ağırlıklandırma bulgularının sınırlarını yorumlayacak biçimde genişletildi. Beş sayfalık Overleaf sürümü sıfır derleme hatası ve uyarıyla doğrulandı. [Overleaf projesi](https://www.overleaf.com/project/6b3346c035e391670d7cc64a)
+- [Taslak denetimi ve kaynakça kontrolü](paper/denetim.md), Word taslağındaki iddiaları kod ve deney kayıtlarıyla karşılaştırıyor. Nihai dinamik ayar, ilk batch gradyan tanılaması ve tek-seed ortalama ağırlık kontrolünün sonuç kapsamları makalede belirtildi. Güncel makaledeki 17 kaynağın her biri Web of Science All Databases kapsamında doğrulanabilir. CIFAR-100 tanımı ciFAIR veri yayınına, Brier skoru tanımı Gneiting ve Raftery’ye bağlandı. Dört ICLR çalışmasının WoS’ta bulunan ön baskı kimlikleri kaynakçaya eklendi ve Overleaf PDF’sinde atıf sırası doğrulandı. [ciFAIR WoS kaydı](https://www.webofscience.com/wos/alldb/full-record/WOS:000551247200018) · [Gneiting ve Raftery WoS kaydı](https://www.webofscience.com/wos/alldb/full-record/WOS:000244361000032)
+- Makale doğrulamasında 25 checkpoint iki testte de yeniden değerlendirildi. Resmî CIFAR-100 metrik CSV’si ve karışıklık özeti depodaki dosyalarla birebir, ciFAIR-100 metrikleri kayıt hassasiyetinde eşleşti. ciFAIR test arşivi, etiket sırası ve 927 değişen görüntü yeniden doğrulandı. Otomatik test paketi 94/94 geçti.
+
+### Proje sunumu
+
+- 13 slaytlık sunum, üç bilgi aktarımı yöntemini ve bunların sabit ve dinamik birleşimlerini tanıtıyor. Test sonuçlarını, bileşen deneylerini, kalibrasyonu, Grad-CAM örneklerini ve model verimliliğini özetliyor. PDF’nin sayfa sayısı ve slayt metinleri güncel sunumla karşılaştırılarak doğrulandı.
 
 ## Canlı Tarayıcı Demosu (Localhost)
 
